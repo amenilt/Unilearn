@@ -1,3 +1,4 @@
+# Configuration servie par le Config Server (identique a backend/platform/gateway/src/main/resources/application.yml)
 server:
   port: ${SERVER_PORT:8080}
 
@@ -12,24 +13,111 @@ spring:
               lower-case-service-id: true
               include-expression: "serviceId matches 'MS[1-6]-(COURSES|QUIZZES|CLAIMS|FORUM|DUELS-BADGES|AI)'"
           routes:
+            # ===== API des microservices (point d'acces unique : port 8080) =====
             - id: ms1-courses-api
-              uri: lb://MS1-COURSES
+              uri: lb://ms1-courses
               predicates:
                 - Path=/api/courses,/api/courses/**,/api/chapters/**,/api/categories,/api/categories/**,/api/subjects,/api/subjects/**,/api/enrollments/**
+            - id: ms2-quiz-api
+              uri: lb://quiz-service
+              predicates:
+                - Path=/api/quizzes,/api/quizzes/**
+            - id: ms3-reclamations-api
+              uri: lb://ms3-reclamations
+              predicates:
+                - Path=/api/claims,/api/claims/**
             - id: ms4-forum-api
-              uri: lb://MS4-FORUM
+              uri: lb://ms4-forum
               predicates:
                 - Path=/api/questions,/api/questions/**,/api/answers/**
-            - id: ms1-courses-openapi
-              uri: lb://MS1-COURSES
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: ms4ForumCB
+                    fallbackUri: forward:/fallback/ms4-forum
+            # ===== Documentation OpenAPI de chaque microservice (pour le Swagger unifie) =====
+            - id: ms1-courses-docs
+              uri: lb://ms1-courses
               predicates:
-                - Path=/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html
+                - Path=/docs/ms1-courses/**
+              filters:
+                - RewritePath=/docs/ms1-courses/(?<segment>.*), /${segment}
+            - id: ms2-quiz-docs
+              uri: lb://quiz-service
+              predicates:
+                - Path=/docs/quiz-service/**
+              filters:
+                - RewritePath=/docs/quiz-service/(?<segment>.*), /${segment}
+            - id: ms3-reclamations-docs
+              uri: lb://ms3-reclamations
+              predicates:
+                - Path=/docs/ms3-reclamations/**
+              filters:
+                - RewritePath=/docs/ms3-reclamations/(?<segment>.*), /${segment}
+            - id: ms4-forum-docs
+              uri: lb://ms4-forum
+              predicates:
+                - Path=/docs/ms4-forum/**
+              filters:
+                - RewritePath=/docs/ms4-forum/(?<segment>.*), /${segment}
+
+# ===== Portail Swagger unifie : http://localhost:8080/swagger-ui.html =====
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls-primary-name: MS4 Forum
+    urls:
+      - name: MS1 Cours
+        url: /docs/ms1-courses/v3/api-docs
+      - name: MS2 Quiz
+        url: /docs/quiz-service/v3/api-docs
+      - name: MS3 Reclamations
+        url: /docs/ms3-reclamations/v3/api-docs
+      - name: MS4 Forum
+        url: /docs/ms4-forum/v3/api-docs
+
+# ===== Circuit Breaker (Resilience4j) sur la route MS4 =====
+resilience4j:
+  circuitbreaker:
+    instances:
+      ms4ForumCB:
+        sliding-window-size: 5
+        minimum-number-of-calls: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+  timelimiter:
+    instances:
+      ms4ForumCB:
+        timeout-duration: 3s
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/,http://localhost:8762/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
 
 management:
   endpoint:
     gateway:
       access: read-only
+    health:
+      show-details: always
   endpoints:
     web:
       exposure:
-        include: health,info,gateway
+        include: health,info,gateway,metrics,circuitbreakers,circuitbreakerevents
+  health:
+    circuitbreakers:
+      enabled: true
+
+logging:
+  level:
+    com.unilearn.platform.gateway: INFO
+    org.springframework.cloud.loadbalancer: DEBUG

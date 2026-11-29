@@ -338,6 +338,74 @@ java -jar backend/platform/eureka-server/target/eureka-server-1.0.0-SNAPSHOT.jar
 
 ![API questions](docs/captures/ms4/api-questions.png)
 
+## API Gateway (Homework s6)
+
+La Gateway (`backend/platform/gateway`, port **8080**) est le **point d'accès unique** de l'application : toutes les requêtes passent par elle, puis elle choisit une instance du microservice via Eureka (`lb://...`).
+
+### Routes
+
+| Route | Chemins | Microservice (Eureka) |
+|---|---|---|
+| `ms1-courses-api` | `/api/courses/**`, `/api/chapters/**`, `/api/categories/**`, `/api/subjects/**`, `/api/enrollments/**` | `ms1-courses` |
+| `ms2-quiz-api` | `/api/quizzes/**` | `quiz-service` |
+| `ms3-reclamations-api` | `/api/claims/**` | `ms3-reclamations` |
+| `ms4-forum-api` | `/api/questions/**`, `/api/answers/**` (+ Circuit Breaker) | `ms4-forum` |
+| `*-docs` | `/docs/<service>/v3/api-docs` | documentation OpenAPI de chaque MS |
+
+Exemple : `http://localhost:8080/api/questions` au lieu de `http://localhost:8084/api/questions`.
+
+Configuration : `backend/platform/gateway/src/main/resources/application.yml` (copie pour le Config Server : `infra/config/gateway.yml`).
+
+### Gateway enregistrée dans Eureka
+
+![Eureka avec la Gateway](docs/captures/gateway/eureka-gateway.png)
+
+### Swagger unifié
+
+Portail unique : <http://localhost:8080/swagger-ui.html> (liste déroulante « Select a definition » : MS1, MS2, MS3, MS4). Chaque microservice doit exposer `springdoc-openapi` (`/v3/api-docs`) pour apparaître.
+
+![Swagger unifié](docs/captures/gateway/swagger-gateway.png)
+
+### Load balancing
+
+- **Question 2.b** : sans configuration, Spring Cloud LoadBalancer utilise **Round Robin** (les instances sont choisies à tour de rôle ; visible dans les logs `[LB]` de la Gateway pour MS1 et MS2).
+- **Question 3** : stratégies disponibles dans Spring Cloud LoadBalancer : Round Robin (défaut), Random, Weighted (pondéré), Zone Preference, Health Check, Same Instance Preference, Request-based Sticky Session, Hint-based.
+- **Random** appliqué uniquement à **MS4** (`RandomLoadBalancerConfig`).
+- **Weighted** appliqué uniquement à **MS3** (`WeightedLoadBalancerConfig`) : le poids vient des métadonnées Eureka de l'instance (`eureka.instance.metadata-map.weight`).
+- Déclaration par service : `LoadBalancerConfig` (`@LoadBalancerClients`).
+- Le filtre `LoadBalancerLoggingFilter` affiche l'instance choisie : `[LB] route=ms4-forum-api GET /api/questions/hello -> http://...:8094`.
+
+Lancer deux instances de MS3 avec des poids différents :
+
+```powershell
+$env:PORT = '8083'; java -jar ms3-reclamations-1.0.0.jar --eureka.instance.metadata-map.weight=3
+$env:PORT = '8093'; java -jar ms3-reclamations-1.0.0.jar --eureka.instance.metadata-map.weight=1
+```
+
+**Random sur MS4** (8084 / 8094) : ordre imprévisible.
+
+![Random MS4](docs/captures/gateway/lb-random-ms4.png)
+
+**Weighted sur MS3** (8083 poids 3, 8093 poids 1) : 9 requêtes sur 12 vers 8083, 3 vers 8093.
+
+![Weighted MS3](docs/captures/gateway/lb-weighted-ms3.png)
+
+### Circuit Breaker (Resilience4j)
+
+- Dépendance `spring-cloud-starter-circuitbreaker-reactor-resilience4j` dans la Gateway.
+- Filtre `CircuitBreaker` (`ms4ForumCB`) sur la route MS4, `fallbackUri: forward:/fallback/ms4-forum`.
+- `FallbackController` renvoie **503** avec un message de repli.
+- Seuil : 50 % d'échecs sur 5 appels, circuit ouvert 15 s, timeout 3 s.
+- État : <http://localhost:8080/actuator/circuitbreakers>.
+
+Test : arrêter les deux instances de MS4, appeler `GET http://localhost:8080/api/questions` plusieurs fois → réponse de repli, puis circuit **OPEN** ; relancer MS4 → circuit **CLOSED**.
+
+![Circuit Breaker](docs/captures/gateway/circuit-breaker.png)
+
+### Postman
+
+Collection : `docs/postman/UniLearn-Gateway.postman_collection.json` (variable `gateway = http://localhost:8080`), avec au moins une requête par microservice passant par la Gateway.
+
 ## Tests
 
 Exécutez tous les modules :
