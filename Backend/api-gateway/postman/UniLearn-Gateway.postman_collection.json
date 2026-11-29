@@ -1,0 +1,326 @@
+{
+  "info": {
+    "_postman_id": "4c938f96-c2dd-44a7-a767-a2b936ef5dc9",
+    "name": "UniLearn - Atelier Gateway et Eureka",
+    "description": "Requêtes de validation effectuées par la Gateway. Les services actuellement présents sont Cours et Quiz.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8085" },
+    { "key": "gatewayPort", "value": "8085" },
+    { "key": "preferredCoursPort", "value": "8081" },
+    { "key": "quizInstancesSeen", "value": "[]" }
+  ],
+  "item": [
+    {
+      "name": "Routage via Gateway",
+      "item": [
+        {
+          "name": "Vérifier l’enregistrement de la Gateway dans Eureka",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "http://localhost:8761/eureka/apps/API-GATEWAY"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const instances = pm.response.json().application.instance;",
+                  "const expectedPort = pm.collectionVariables.get('gatewayPort');",
+                  "pm.test('La Gateway est enregistrée dans Eureka sur le port attendu', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(instances.some(function (instance) { return String(instance.port.$) === expectedPort; })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Santé Gateway",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Gateway répond 200 et UP', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('UP');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MS1 Cours via Gateway",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/courses/instance-info"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('La requête atteint Cours via la Gateway', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.applicationName).to.eql('cours-service');",
+                  "});",
+                  "pm.test('Cours utilise l’instance de priorité attendue', function () {",
+                  "  pm.expect(body.port).to.eql(pm.collectionVariables.get('preferredCoursPort'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MS2 Quiz via Gateway",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/quizzes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('La requête atteint Quiz via la Gateway', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OpenAPI Cours agrégé",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/aggregate/cours-service/v3/api-docs"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le document OpenAPI Cours passe par la Gateway', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('openapi');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OpenAPI Quiz agrégé",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/aggregate/quiz-service/v3/api-docs"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le document OpenAPI Quiz passe par la Gateway', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('openapi');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Portail Swagger unifié",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/swagger-ui.html"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le portail Swagger est servi par la Gateway', function () {",
+                  "  pm.expect([200, 302]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Algorithme Random - Quiz",
+      "description": "Lancer uniquement ce dossier dans le Collection Runner avec 20 itérations et deux instances Quiz actives.",
+      "item": [
+        {
+          "name": "Observer l’instance Quiz choisie",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.info.iteration === 0) {",
+                  "  pm.collectionVariables.set('quizInstancesSeen', '[]');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.response.to.have.status(200);",
+                  "const body = pm.response.json();",
+                  "const instances = JSON.parse(pm.collectionVariables.get('quizInstancesSeen') || '[]');",
+                  "if (!instances.includes(body.instanceId)) instances.push(body.instanceId);",
+                  "pm.collectionVariables.set('quizInstancesSeen', JSON.stringify(instances));",
+                  "if (pm.info.iteration === pm.info.iterationCount - 1) {",
+                  "  pm.test('Random a sélectionné plusieurs instances Quiz', function () {",
+                  "    pm.expect(instances.length).to.be.greaterThan(1);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/quizzes/instance-info"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Algorithme par priorité - Cours",
+      "description": "Cours choisit l’instance ayant le plus petit numéro de priorité. Arrêter l’instance prioritaire pour vérifier le basculement.",
+      "item": [
+        {
+          "name": "Vérifier l’instance Cours prioritaire",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/courses/instance-info"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('La stratégie par priorité choisit le port attendu', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.port).to.eql(pm.collectionVariables.get('preferredCoursPort'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Circuit breaker Quiz - lancer après arrêt du service",
+      "description": "Arrêter toutes les instances Quiz dans IntelliJ, attendre leur désenregistrement Eureka, puis exécuter ce dossier dans le Collection Runner.",
+      "item": [
+        {
+          "name": "Déclencher échec 1 sur 3",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/quizzes" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Quiz arrêté : fallback 503 attendu', function () {",
+                  "  pm.response.to.have.status(503);",
+                  "  pm.expect(pm.response.json().error).to.eql('SERVICE_UNAVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Déclencher échec 2 sur 3",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/quizzes" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Quiz arrêté : fallback 503 attendu', function () {",
+                  "  pm.response.to.have.status(503);",
+                  "  pm.expect(pm.response.json().error).to.eql('SERVICE_UNAVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Déclencher échec 3 sur 3",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/quizzes" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le circuit ouvert renvoie le fallback 503', function () {",
+                  "  pm.response.to.have.status(503);",
+                  "  pm.expect(pm.response.json().error).to.eql('SERVICE_UNAVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vérifier le fallback après ouverture du circuit",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/quizzes" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Le circuit ouvert continue de renvoyer le fallback', function () {",
+                  "  pm.response.to.have.status(503);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.service).to.eql('quiz-service');",
+                  "  pm.expect(body.error).to.eql('SERVICE_UNAVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

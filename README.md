@@ -44,6 +44,8 @@ Le serveur Eureka à deux pairs et le microservice Quiz sont dans `Backend/eurek
 
 Capture du dashboard Eureka (à ajouter après le lancement des deux pairs et des deux instances Quiz) : `Backend/quiz-service/docs/img/eureka-dashboard.png`.
 
+La Gateway, ses routes vers Cours et Quiz, le Swagger agrégé et la collection Postman de l’atelier sont documentés dans le [guide Gateway](Backend/api-gateway/README.md).
+
 ## 4. Architecture
 
 ![Architecture globale](Documentation/Diagrams/architecture.png)
@@ -108,7 +110,7 @@ Unilearn/
 
 ## 7. Technologies
 
-- **Backend :** Java 17, Spring Boot 3, Spring Web, Spring Data JPA, Spring Data MongoDB, Spring Cloud (Gateway, Eureka, Config, OpenFeign), Resilience4j, Lombok
+- **Backend :** Java 25, Spring Boot 3, Spring Web, Spring Data JPA, Spring Data MongoDB, Spring Cloud (Gateway, Eureka, Config, OpenFeign), Resilience4j, Lombok
 - **MS5 :** Python 3.11, FastAPI
 - **Sécurité :** Keycloak (OAuth2 / JWT)
 - **Messages :** RabbitMQ
@@ -119,23 +121,29 @@ Unilearn/
 
 ## 8. Prérequis et lancement
 
-**Prérequis :** JDK 17, Maven 3.9+, Docker Desktop, Git (et Python 3.11 pour MS5).
+**Prérequis :** JDK 25, Maven 3.9+, Git. Docker Desktop est nécessaire uniquement pour les bases et services définis dans les fichiers Compose des modules ; Python 3.11 est nécessaire pour MS5.
 
 1. Cloner le dépôt :
    ```bash
    git clone https://github.com/amenilt/Unilearn.git
    cd Unilearn
    ```
-2. Démarrer les bases, RabbitMQ et Keycloak :
-   ```bash
-   docker compose up -d
+2. Démarrer les deux pairs Eureka dans deux terminaux. Les noms `eureka1` et `eureka2` doivent résoudre vers `127.0.0.1`, comme indiqué dans le [guide MS2](Backend/quiz-service/README.md) :
+   ```powershell
+   cd Backend/eureka-server
+   mvn spring-boot:run "-Dspring-boot.run.profiles=peer1"
    ```
-3. Lancer dans cet ordre : `config-server`, `eureka-server`, `api-gateway`, puis chaque microservice :
-   ```bash
-   cd Backend/cours-service
+   Dans le second terminal :
+   ```powershell
+   cd Backend/eureka-server
+   mvn spring-boot:run "-Dspring-boot.run.profiles=peer2"
+   ```
+3. Démarrer la Gateway dans un autre terminal :
+   ```powershell
+   cd Backend/api-gateway
    mvn spring-boot:run
    ```
-4. Vérifier l’enregistrement des services sur http://localhost:8761.
+4. Démarrer les microservices concernés et vérifier l’enregistrement sur http://localhost:8761. Le Config Server et le Compose global mentionnés dans l’architecture ne sont pas encore présents ; les commandes Compose disponibles sont propres à chaque module.
 
 ## 9. Organisation du travail avec Git
 
@@ -159,7 +167,8 @@ Unilearn/
 - [x] Conception et découpage en microservices
 - [x] Structure du dépôt
 - [ ] Projets Spring Boot créés dans `Backend/`
-- [ ] Config Server, Eureka, Gateway
+- [ ] Config Server
+- [x] Eureka et API Gateway
 - [ ] Logique métier des microservices
 - [ ] Frontend
 - [ ] Intégration et Docker Compose

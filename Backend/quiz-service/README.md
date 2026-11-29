@@ -4,7 +4,7 @@ Microservice REST de création et de passage des quiz, propriétaire de sa base 
 
 ## Stack technique
 
-- Java 17, Spring Boot 3.2.12, Spring Cloud 2023.0.4, Maven
+- Java 25, Spring Boot 3.5.16, Spring Cloud 2025.0.3, Maven
 - Spring Web, Validation, Data JPA, Actuator, Eureka Client
 - PostgreSQL 16 (Docker Compose), H2 (profil `h2`)
 - JUnit 5, Mockito, Spring MVC Test
@@ -69,7 +69,7 @@ Les erreurs ont le format `{ "timestamp", "status", "error", "message", "path" }
 
 ## Lancement local
 
-Prérequis : JDK 17, Maven 3.9+ et (pour PostgreSQL) Docker Desktop. Depuis `Backend/quiz-service` :
+Prérequis : JDK 25, Maven 3.9+ et (pour PostgreSQL) Docker Desktop. Depuis `Backend/quiz-service` :
 
 ```powershell
 docker compose up -d

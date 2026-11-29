@@ -123,3 +123,4 @@ Content-Type: application/json
 
 ### DELETE du quiz créé (à lancer en dernier) : 204
 DELETE {{baseUrl}}/api/quizzes/{{tempQuizId}}
+

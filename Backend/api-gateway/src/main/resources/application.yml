@@ -1,0 +1,82 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: cours-service
+              uri: lb://COURS-SERVICE
+              predicates:
+                - Path=/api/courses,/api/courses/**
+            - id: quiz-service
+              uri: lb://QUIZ-SERVICE
+              predicates:
+                - Path=/api/quizzes,/api/quizzes/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: quizService
+                    fallbackUri: forward:/fallback/quiz
+            - id: cours-openapi
+              uri: lb://COURS-SERVICE
+              predicates:
+                - Path=/aggregate/cours-service/v3/api-docs
+              filters:
+                - StripPrefix=2
+            - id: quiz-openapi
+              uri: lb://QUIZ-SERVICE
+              predicates:
+                - Path=/aggregate/quiz-service/v3/api-docs
+              filters:
+                - StripPrefix=2
+
+eureka:
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://eureka1:8761/eureka/,http://eureka2:8762/eureka/}
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: cours-service
+        url: /aggregate/cours-service/v3/api-docs
+      - name: quiz-service
+        url: /aggregate/quiz-service/v3/api-docs
+    urls-primary-name: quiz-service
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      quizService:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 5
+        minimum-number-of-calls: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 2
+  timelimiter:
+    instances:
+      quizService:
+        timeout-duration: 3s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,gateway
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      access: read-only
