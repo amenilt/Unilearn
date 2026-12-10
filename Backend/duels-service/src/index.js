@@ -31,15 +31,15 @@ const broadcast = (type, payload) => {
 // Appel synchrone MS5 -> MS2 (questions du quiz) via Eureka
 // ------------------------------------------------------------------
 async function fetchQuizQuestions(quizId) {
-  const base = resolveService(eureka, 'MS2-QUIZ');
+  const base = resolveService(eureka, 'QUIZ-SERVICE'); // nom Eureka du MS2 d'Ameni
   if (!base) {
-    const err = new Error('MS2-QUIZ indisponible (aucune instance UP dans Eureka)');
+    const err = new Error('MS2 QUIZ-SERVICE indisponible (aucune instance UP dans Eureka)');
     err.status = 503;
     throw err;
   }
   let res;
   try {
-    res = await fetch(`${base}/api/quizzes/${quizId}/questions`);
+    res = await fetch(`${base}/api/quizzes/${quizId}`);
   } catch (e) {
     const err = new Error(`MS2-QUIZ injoignable (${base})`);
     err.status = 503;
@@ -55,7 +55,7 @@ async function fetchQuizQuestions(quizId) {
     err.status = 503;
     throw err;
   }
-  return res.json();
+  return (await res.json()).questions; // MS2 ne renvoie pas les bonnes reponses : vainqueur via resolve-from-quiz
 }
 
 // Corrige des duels, garde hors des objets renvoyes au client (pas de triche)
@@ -90,6 +90,12 @@ function finishIfComplete(duel) {
   // Evolution prevue (conception) : publier duel.finished via RabbitMQ
   broadcast('duel.finished', duel);
 }
+
+// ------------------------------------------------------------------
+// Partie groupe : 2 synchrones + 2 asynchrones avec les services Spring (voir integration.js)
+// (enregistre AVANT les routes des duels : le controle de fair-play passe en premier)
+// ------------------------------------------------------------------
+require('./integration').setup(app, eureka, findDuel, broadcast);
 
 // ------------------------------------------------------------------
 // Duels (CRUD + deroulement)
@@ -281,3 +287,9 @@ const shutdown = () => {
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+// ------------------------------------------------------------------
+// Atelier API Gateway - Partie 4 : documentation OpenAPI de MS5
+// ------------------------------------------------------------------
+const openapi = require('./openapi');
+app.get('/v3/api-docs', (req, res) => res.json(openapi));

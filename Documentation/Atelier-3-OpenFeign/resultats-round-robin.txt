@@ -1,0 +1,6 @@
+﻿appel 1 -> servedBy = 8091
+appel 2 -> servedBy = 8081
+appel 3 -> servedBy = 8091
+appel 4 -> servedBy = 8081
+appel 5 -> servedBy = 8091
+appel 6 -> servedBy = 8081

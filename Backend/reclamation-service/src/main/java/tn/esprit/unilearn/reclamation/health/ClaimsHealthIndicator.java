@@ -26,7 +26,6 @@ public class ClaimsHealthIndicator implements HealthIndicator {
                     .withDetail("total", repo.count())
                     .withDetail("open", repo.countByStatus(ClaimStatus.OPEN))
                     .withDetail("inProgress", repo.countByStatus(ClaimStatus.IN_PROGRESS))
-                    .withDetail("coursNonVerifies", repo.findByCourseVerifiedFalse().size())
                     .build();
         } catch (Exception e) {
             return Health.down(e).build();

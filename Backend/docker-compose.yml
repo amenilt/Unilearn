@@ -1,0 +1,29 @@
+# Infrastructure UniLearn : messagerie + bases de donnees des coequipiers
+# Lancer : docker compose up -d
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: unilearn-rabbitmq
+    ports:
+      - "5672:5672"     # AMQP (Spring + Node.js)
+      - "15672:15672"   # console web : http://localhost:15672 (guest / guest)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 10
+
+  postgres-quiz:        # base de MS2 Quiz (Ameni)
+    image: postgres:16-alpine
+    container_name: unilearn-postgres-quiz
+    environment:
+      POSTGRES_DB: quiz_db
+      POSTGRES_USER: quiz_user
+      POSTGRES_PASSWORD: quiz_dev_password
+    ports:
+      - "5432:5432"
+
+  mongo-forum:          # base de MS4 Forum (Akrem)
+    image: mongo:7
+    container_name: unilearn-mongo-forum
+    ports:
+      - "27017:27017"

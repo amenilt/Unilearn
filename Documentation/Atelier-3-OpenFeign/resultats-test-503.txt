@@ -1,0 +1,5 @@
+﻿=== Test 6 (bonus bis) : MS-ETUDIANTS arrete (8082 : False) ===
+a) juste apres l'arret (encore dans le cache Eureka) :
+{"timestamp":"2026-12-06T13:58:38.988043300","status":503,"error":"Service Unavailable","message":"Service distant injoignable (arrete ou trop lent) : Connection refused: getsockopt executing GET http://MS-ETUDIANTS/api/students/etu-002"} [HTTP 503]
+b) apres le retrait de MS-ETUDIANTS d'Eureka (retire=True) :
+{"timestamp":"2026-12-06T14:02:40.467411400","status":503,"error":"Service Unavailable","message":"Service distant indisponible : [503] during [GET] to [http://MS-ETUDIANTS/api/students/etu-002] [StudentClient#findById(String)]: [Load balancer does not contain an instance for the service MS-ETUDIANTS]"} [HTTP 503]

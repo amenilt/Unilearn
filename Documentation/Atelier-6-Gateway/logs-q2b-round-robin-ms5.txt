@@ -1,0 +1,15 @@
+=== Question 2.b - MS5 (aucune configuration) : algorithme par defaut ===
+Requetes : 10 x GET http://localhost:8090/api/duels/hello
+Ports qui ont repondu : 8095 8085 8095 8085 8095 8085 8095 8085 8095 8085
+
+--- Logs de la Gateway (filtre UNILEARN-LB) ---
+2026-11-27T16:01:16.217+01:00  UNILEARN-LB                              : GET /api/duels/hello -> route=DUELS -> instance localhost:8095
+2026-11-27T16:01:16.320+01:00  UNILEARN-LB                              : GET /api/duels/hello -> route=DUELS -> instance localhost:8085
+2026-11-27T16:01:16.370+01:00  UNILEARN-LB                              : GET /api/duels/hello -> route=DUELS -> instance localhost:8095
+2026-11-27T16:01:16.405+01:00  UNILEARN-LB                              : GET /api/duels/hello -> route=DUELS -> instance localhost:8085
+2026-11-27T16:01:16.445+01:00  UNILEARN-LB                              : GET /api/duels/hello -> route=DUELS -> instance localhost:8095
+2026-11-27T16:01:16.493+01:00  UNILEARN-LB                              : GET /api/duels/hello -> route=DUELS -> instance localhost:8085
+2026-11-27T16:01:16.531+01:00  UNILEARN-LB                              : GET /api/duels/hello -> route=DUELS -> instance localhost:8095
+2026-11-27T16:01:16.573+01:00  UNILEARN-LB                              : GET /api/duels/hello -> route=DUELS -> instance localhost:8085
+2026-11-27T16:01:16.620+01:00  UNILEARN-LB                              : GET /api/duels/hello -> route=DUELS -> instance localhost:8095
+2026-11-27T16:01:16.660+01:00  UNILEARN-LB                              : GET /api/duels/hello -> route=DUELS -> instance localhost:8085

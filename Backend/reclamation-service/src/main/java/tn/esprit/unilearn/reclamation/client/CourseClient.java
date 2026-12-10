@@ -1,40 +1,19 @@
 package tn.esprit.unilearn.reclamation.client;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import tn.esprit.unilearn.reclamation.dto.remote.CourseDto;
 
 /**
- * Appel synchrone MS3 -> MS1 : verifier que le cours concerne existe.
- * On appelle MS1 par son NOM Eureka (MS1-COURS), jamais par IP:port.
+ * Client OpenFeign vers MS1 Cours (equivalent de JobClient dans l'atelier).
+ * name = nom du service dans Eureka : Feign construit http://MS1-COURS/api/courses/{id},
+ * puis Spring Cloud LoadBalancer remplace MS1-COURS par l'adresse d'une instance.
  */
-@Component
-public class CourseClient {
+@FeignClient(name = "MS1-COURS")
+public interface CourseClient {
 
-    private static final Logger log = LoggerFactory.getLogger(CourseClient.class);
-    private static final String COURSE_URL = "http://MS1-COURS/api/courses/{id}";
-
-    public enum Result { EXISTS, NOT_FOUND, UNAVAILABLE }
-
-    private final RestTemplate restTemplate;
-
-    public CourseClient(RestTemplate restTemplate) {
-        this.restTemplate = restTemplate;
-    }
-
-    public Result checkCourse(Long courseId) {
-        try {
-            restTemplate.getForObject(COURSE_URL, Object.class, courseId);
-            return Result.EXISTS;
-        } catch (HttpClientErrorException.NotFound e) {
-            return Result.NOT_FOUND;
-        } catch (RestClientException | IllegalStateException e) {
-            // MS1 arrete ou absent d'Eureka : on ne bloque pas le depot (choix de conception)
-            log.warn("MS1-COURS indisponible, verification du cours {} differee : {}", courseId, e.getMessage());
-            return Result.UNAVAILABLE;
-        }
-    }
+    // chemin exact du controleur de MS1
+    @GetMapping("/api/courses/{id}")
+    CourseDto findById(@PathVariable("id") Long id);
 }
