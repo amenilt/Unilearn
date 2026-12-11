@@ -11,7 +11,7 @@ import org.springframework.cloud.loadbalancer.annotation.LoadBalancerClients;
 @SpringBootApplication
 @EnableDiscoveryClient
 @LoadBalancerClients({
-        @LoadBalancerClient(name = "QUIZ-SERVICE", configuration = QuizRandomLoadBalancerConfiguration.class),
+        @LoadBalancerClient(name = "MS2-QUIZ", configuration = QuizRandomLoadBalancerConfiguration.class),
         @LoadBalancerClient(name = "COURS-SERVICE", configuration = CoursPriorityLoadBalancerConfiguration.class)
 })
 public class ApiGatewayApplication {

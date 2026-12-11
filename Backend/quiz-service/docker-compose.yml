@@ -16,5 +16,20 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # Broker de l'equipe pour la communication asynchrone (interface : http://localhost:15672, guest / guest)
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: unilearn-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
   quiz-postgres-data:

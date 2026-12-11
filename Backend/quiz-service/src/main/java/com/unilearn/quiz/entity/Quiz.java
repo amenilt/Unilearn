@@ -2,6 +2,8 @@ package com.unilearn.quiz.entity;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -37,11 +39,19 @@ public class Quiz {
     @Min(1)
     private int duration;
 
+    /** Colonne nullable : les quiz deja en base (null) sont consideres comme ouverts. */
+    @Enumerated(EnumType.STRING)
+    private QuizStatus status = QuizStatus.OPEN;
+
     @OneToMany(mappedBy = "quiz", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Question> questions = new ArrayList<>();
 
     @OneToMany(mappedBy = "quiz", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Attempt> attempts = new ArrayList<>();
+
+    public boolean isClosed() {
+        return status == QuizStatus.CLOSED;
+    }
 
     public void addQuestion(Question question) {
         questions.add(question);

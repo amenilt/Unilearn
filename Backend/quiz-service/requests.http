@@ -124,3 +124,99 @@ Content-Type: application/json
 ### DELETE du quiz créé (à lancer en dernier) : 204
 DELETE {{baseUrl}}/api/quizzes/{{tempQuizId}}
 
+### =====================================================================
+### HOMEWORK - communication synchrone et asynchrone
+### Lancer MS2 avec -Dspring.profiles.active=h2,demo et RabbitMQ (docker compose up -d)
+### =====================================================================
+
+### F1 - creer un quiz sur un cours PUBLISHED (MS1) : 201
+POST {{baseUrl}}/api/quizzes
+Content-Type: application/json
+
+{
+  "courseId": 1,
+  "title": "Quiz POO",
+  "duration": 10,
+  "questions": [
+    { "text": "Quel mot-cle cree une interface ?", "points": 1,
+      "options": [ { "text": "interface", "correct": true }, { "text": "abstract", "correct": false } ] }
+  ]
+}
+
+### F1 - cours 3 en DRAFT : 409 (remplacer 3 par 4 -> ARCHIVED : 409, par 99 -> 404)
+POST {{baseUrl}}/api/quizzes
+Content-Type: application/json
+
+{
+  "courseId": 3,
+  "title": "Quiz Docker",
+  "duration": 10,
+  "questions": [
+    { "text": "Commande pour lister les conteneurs ?", "points": 1,
+      "options": [ { "text": "docker ps", "correct": true }, { "text": "docker ls", "correct": false } ] }
+  ]
+}
+
+### F2 - quiz de mes cours (MS1 /api/enrollments/me) : cours 1 et 2, quiz 2 deja passe
+GET {{baseUrl}}/api/quizzes/my-courses
+
+### Retrouver l'id de la tentative de etu-001 sur le quiz 2
+GET {{baseUrl}}/api/quizzes/2/results
+
+### F3 - contester la note (MS1 + MS3) : 201 avec claimId (remplacer 5 par l'id lu ci-dessus)
+POST {{baseUrl}}/api/attempts/5/disputes
+Content-Type: application/json
+
+{ "studentId": "etu-001", "reason": "La question 2 accepte aussi build.gradle comme reponse." }
+
+### F3 - deuxieme contestation de la meme tentative : 409
+POST {{baseUrl}}/api/attempts/5/disputes
+Content-Type: application/json
+
+{ "studentId": "etu-001", "reason": "Je conteste encore une fois cette note." }
+
+### F3 - un autre etudiant : 403
+POST {{baseUrl}}/api/attempts/1/disputes
+Content-Type: application/json
+
+{ "studentId": "etu-001", "reason": "Ce n'est pas ma tentative mais je conteste." }
+
+### F3 - mes contestations (statut OPEN, ACCEPTED ou REJECTED)
+GET {{baseUrl}}/api/disputes?studentId=etu-001
+
+### F4 - rapport enseignant (MS1 + MS3 + MS4) : 25 % de reussite, 3 alertes
+GET {{baseUrl}}/api/quizzes/1/report
+
+### F5 - passer le quiz 1 -> quiz.completed publie (voir la file demo.quiz-completed sur http://localhost:15672)
+POST {{baseUrl}}/api/quizzes/1/submit
+Content-Type: application/json
+
+{ "studentId": "etu-001", "answers": [ { "questionId": 1, "optionId": 1 } ] }
+
+### F6 - MS1 archive le cours 1 (message publie sur RabbitMQ) -> les quiz du cours 1 sont fermes
+POST {{baseUrl}}/demo-stubs/events/course-archived/1
+
+### F6 - verification : soumettre le quiz 1 avec un autre etudiant -> 409 "quiz ferme"
+POST {{baseUrl}}/api/quizzes/1/submit
+Content-Type: application/json
+
+{ "studentId": "etu-050", "answers": [] }
+
+### F7 - MS3 accepte la contestation (remplacer 101 par le claimId renvoye par F3)
+POST {{baseUrl}}/demo-stubs/events/claim-resolved/101?status=RESOLVED
+
+### F7 - verification : la contestation est ACCEPTED et la tentative a disparu
+GET {{baseUrl}}/api/disputes?studentId=etu-001
+
+### F7 - etu-001 peut repasser le quiz 2 : 200
+POST {{baseUrl}}/api/quizzes/2/submit
+Content-Type: application/json
+
+{ "studentId": "etu-001", "answers": [ { "questionId": 4, "optionId": 13 } ] }
+
+### MS5 - corrige du quiz (appel interne, AVEC correct) : 200 en direct sur MS2
+GET {{baseUrl}}/api/quizzes/2/questions
+
+### MS5 - le meme chemin via la gateway : 403
+GET http://localhost:8080/api/quizzes/2/questions
+

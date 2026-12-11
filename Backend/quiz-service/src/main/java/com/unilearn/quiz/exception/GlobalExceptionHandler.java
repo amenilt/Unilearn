@@ -1,5 +1,8 @@
 package com.unilearn.quiz.exception;
 
+import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,9 +23,49 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.NOT_FOUND, exception.getMessage(), request);
     }
 
-    @ExceptionHandler(DuplicateAttemptException.class)
-    public ResponseEntity<ApiError> handleConflict(DuplicateAttemptException exception, HttpServletRequest request) {
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ApiError> handleForbidden(ForbiddenException exception, HttpServletRequest request) {
+        return error(HttpStatus.FORBIDDEN, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler({DuplicateAttemptException.class, CourseUnavailableException.class, ConflictException.class})
+    public ResponseEntity<ApiError> handleConflict(RuntimeException exception, HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, exception.getMessage(), request);
+    }
+
+    // ---- Erreurs de la communication distante (OpenFeign) ----
+
+    /** Ressource introuvable chez le service distant : 404 Not Found. */
+    @ExceptionHandler(FeignException.NotFound.class)
+    public ResponseEntity<ApiError> handleRemoteNotFound(FeignException.NotFound exception, HttpServletRequest request) {
+        return error(HttpStatus.NOT_FOUND, "Ressource introuvable dans le service distant", request);
+    }
+
+    /** Le service distant (MS1) exige un jeton Keycloak valide : 401 relaye. */
+    @ExceptionHandler(FeignException.Unauthorized.class)
+    public ResponseEntity<ApiError> handleRemoteUnauthorized(FeignException.Unauthorized exception,
+                                                             HttpServletRequest request) {
+        return error(HttpStatus.UNAUTHORIZED,
+                "Le service distant exige un jeton Keycloak (en-tete Authorization: Bearer ...)", request);
+    }
+
+    /** Jeton valide mais role insuffisant chez le service distant : 403 relaye. */
+    @ExceptionHandler(FeignException.Forbidden.class)
+    public ResponseEntity<ApiError> handleRemoteForbidden(FeignException.Forbidden exception,
+                                                          HttpServletRequest request) {
+        return error(HttpStatus.FORBIDDEN, "Acces refuse par le service distant (role insuffisant)", request);
+    }
+
+    /** Réponse JSON illisible pour le DTO : 502 Bad Gateway. */
+    @ExceptionHandler(DecodeException.class)
+    public ResponseEntity<ApiError> handleDecode(DecodeException exception, HttpServletRequest request) {
+        return error(HttpStatus.BAD_GATEWAY, "Réponse illisible de COURS-SERVICE : " + exception.getMessage(), request);
+    }
+
+    /** Service arrêté, injoignable ou absent d'Eureka : 503 Service Unavailable. */
+    @ExceptionHandler({RetryableException.class, FeignException.class})
+    public ResponseEntity<ApiError> handleServiceUnavailable(FeignException exception, HttpServletRequest request) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "COURS-SERVICE indisponible : " + exception.getMessage(), request);
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, IllegalArgumentException.class,

@@ -1,6 +1,7 @@
 spring:
   application:
-    name: quiz-service
+    # nom Eureka MS2-QUIZ : celui qu'attend MS5 (duels-service) et la convention de l'equipe (ms1-courses, ms3-reclamations...)
+    name: ms2-quiz
   datasource:
     url: ${QUIZ_DB_URL:jdbc:postgresql://localhost:5432/quiz_db}
     username: ${QUIZ_DB_USERNAME:quiz_user}
@@ -10,6 +11,24 @@ spring:
       ddl-auto: update
     show-sql: true
     open-in-view: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        # un message illisible est rejete une fois (pas de boucle de relivraison infinie)
+        default-requeue-rejected: false
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            # afficher chaque appel Feign dans la console (---> GET http://ms1-courses/...)
+            logger-level: basic
+            connect-timeout: 3000
+            read-timeout: 5000
 server:
   port: ${SERVER_PORT:8082}
 eureka:
@@ -34,7 +53,12 @@ management:
       enabled: true
 info:
   app:
-    name: quiz-service
+    name: ms2-quiz
     description: MS2 Quiz - UniLearn
     version: 1.0.0
     owner: Ameni Ltaifi
+logging:
+  level:
+    org.springframework.web.servlet.DispatcherServlet: DEBUG
+    com.unilearn.quiz.feignClient: DEBUG
+    com.unilearn.quiz.messaging: INFO

@@ -7,5 +7,10 @@ import java.util.List;
 
 public interface AttemptRepository extends JpaRepository<Attempt, Long> {
     boolean existsByQuizIdAndStudentId(Long quizId, String studentId);
+
     List<Attempt> findByQuizIdOrderByDateDesc(Long quizId);
+
+    List<Attempt> findByQuizId(Long quizId);
+
+    List<Attempt> findByStudentId(String studentId);
 }

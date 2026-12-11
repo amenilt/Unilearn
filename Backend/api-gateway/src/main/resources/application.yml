@@ -9,19 +9,33 @@ spring:
       server:
         webflux:
           routes:
+            # Le corrige d'un quiz (GET /api/quizzes/{id}/questions) est reserve aux appels internes
+            # (MS5 duels via Eureka). Depuis l'exterieur, la gateway repond 403 : premiere route = prioritaire.
+            - id: quiz-answer-key-blocked
+              uri: no://op
+              predicates:
+                - Method=GET
+                - Path=/api/quizzes/*/questions
+              filters:
+                - SetStatus=403
             - id: cours-service
               uri: lb://COURS-SERVICE
               predicates:
                 - Path=/api/courses,/api/courses/**
             - id: quiz-service
-              uri: lb://QUIZ-SERVICE
+              uri: lb://MS2-QUIZ
               predicates:
-                - Path=/api/quizzes,/api/quizzes/**
+                - Path=/api/quizzes,/api/quizzes/**,/api/attempts/**,/api/disputes,/api/disputes/**
               filters:
                 - name: CircuitBreaker
                   args:
                     name: quizService
                     fallbackUri: forward:/fallback/quiz
+            # MS5 Duels & Badges (Node.js, partage par l'equipe), enregistre dans Eureka sous MS5-DUELS
+            - id: ms5-duels
+              uri: lb://MS5-DUELS
+              predicates:
+                - Path=/api/duels,/api/duels/**,/api/badges,/api/badges/**,/api/leaderboard,/api/players/**,/api/notifications/**
             - id: cours-openapi
               uri: lb://COURS-SERVICE
               predicates:
@@ -29,7 +43,7 @@ spring:
               filters:
                 - StripPrefix=2
             - id: quiz-openapi
-              uri: lb://QUIZ-SERVICE
+              uri: lb://MS2-QUIZ
               predicates:
                 - Path=/aggregate/quiz-service/v3/api-docs
               filters:
