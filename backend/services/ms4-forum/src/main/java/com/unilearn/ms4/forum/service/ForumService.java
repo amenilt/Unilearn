@@ -1,12 +1,16 @@
 package com.unilearn.ms4.forum.service;
 
 import org.springframework.stereotype.Service;
+import com.unilearn.ms4.forum.client.NotificationDtos;
+import com.unilearn.ms4.forum.client.NotificationDtos.NotificationRequest;
+import com.unilearn.ms4.forum.client.NotificationGateway;
 import com.unilearn.ms4.forum.dto.ForumDtos.AnswerRequest;
 import com.unilearn.ms4.forum.dto.ForumDtos.QuestionRequest;
 import com.unilearn.ms4.forum.entity.Answer;
 import com.unilearn.ms4.forum.entity.Question;
 import com.unilearn.ms4.forum.exception.ConflictException;
 import com.unilearn.ms4.forum.exception.ResourceNotFoundException;
+import com.unilearn.ms4.forum.messaging.ForumEventProducer;
 import com.unilearn.ms4.forum.repository.QuestionRepository;
 
 import java.time.Instant;
@@ -16,9 +20,17 @@ import java.util.List;
 public class ForumService {
 
     private final QuestionRepository repository;
+    /** Chapitre 7 : publication asynchrone (RabbitMQ). */
+    private final ForumEventProducer forumEventProducer;
+    /** Chapitre 6 : appel synchrone (OpenFeign + Circuit Breaker). */
+    private final NotificationGateway notificationGateway;
 
-    public ForumService(QuestionRepository repository) {
+    public ForumService(QuestionRepository repository,
+                        ForumEventProducer forumEventProducer,
+                        NotificationGateway notificationGateway) {
         this.repository = repository;
+        this.forumEventProducer = forumEventProducer;
+        this.notificationGateway = notificationGateway;
     }
 
     // ---------- Questions (CRUD) ----------
@@ -32,7 +44,14 @@ public class ForumService {
         q.setTags(req.tags());
         q.setSolved(false);
         q.setCreatedAt(Instant.now());
-        return repository.save(q);
+        // 1. Sauvegarde dans MongoDB
+        Question saved = repository.save(q);
+        // 2. Publication asynchrone dans RabbitMQ (notification-service la consomme)
+        String message = "Nouvelle question sur le forum : " + saved.getTitle()
+                + " (cours " + saved.getCourseId() + ")";
+        forumEventProducer.envoyerNotification(message);
+        // 3. Reponse REST habituelle
+        return saved;
     }
 
     public List<Question> listQuestions(Long courseId) {
@@ -72,6 +91,14 @@ public class ForumService {
         a.setCreatedAt(Instant.now());
         q.getAnswers().add(a);
         repository.save(q);
+        // Appel synchrone (Feign) : prevenir l'auteur de la question
+        if (q.getAuthorId() != null && !q.getAuthorId().equals(a.getAuthorId())) {
+            notificationGateway.notifyQuietly(new NotificationRequest(
+                    q.getAuthorId(),
+                    NotificationDtos.NEW_ANSWER,
+                    "Nouvelle reponse de " + a.getAuthorId() + " a votre question : " + q.getTitle(),
+                    q.getId()));
+        }
         return a;
     }
 

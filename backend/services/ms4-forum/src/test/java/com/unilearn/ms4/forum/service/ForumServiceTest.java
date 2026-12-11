@@ -1,14 +1,18 @@
 package com.unilearn.ms4.forum.service;
 
+import com.unilearn.ms4.forum.client.NotificationDtos.NotificationRequest;
+import com.unilearn.ms4.forum.client.NotificationGateway;
 import com.unilearn.ms4.forum.dto.ForumDtos.AnswerRequest;
 import com.unilearn.ms4.forum.dto.ForumDtos.QuestionRequest;
 import com.unilearn.ms4.forum.entity.Answer;
 import com.unilearn.ms4.forum.entity.Question;
 import com.unilearn.ms4.forum.exception.ConflictException;
 import com.unilearn.ms4.forum.exception.ResourceNotFoundException;
+import com.unilearn.ms4.forum.messaging.ForumEventProducer;
 import com.unilearn.ms4.forum.repository.QuestionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Optional;
@@ -17,18 +21,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ForumServiceTest {
 
     private QuestionRepository repository;
+    private ForumEventProducer producer;
+    private NotificationGateway notificationGateway;
     private ForumService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(QuestionRepository.class);
         when(repository.save(any(Question.class))).thenAnswer(inv -> inv.getArgument(0));
-        service = new ForumService(repository);
+        producer = mock(ForumEventProducer.class);
+        notificationGateway = mock(NotificationGateway.class);
+        service = new ForumService(repository, producer, notificationGateway);
     }
 
     @Test
@@ -88,5 +99,45 @@ class ForumServiceTest {
         q.getAnswers().add(a);
         when(repository.findByAnswersId(a.getId())).thenReturn(Optional.of(q));
         return q;
+    }
+
+    // ===== Chapitre 7 : RabbitMQ =====
+
+    @Test
+    void createQuestionPublishesRabbitMessage() {
+        service.createQuestion(new QuestionRequest(3L, "student-1", "Eureka ?", "Corps", List.of()));
+
+        verify(producer).envoyerNotification(contains("Nouvelle question sur le forum : Eureka ?"));
+    }
+
+    // ===== Chapitre 6 : OpenFeign =====
+
+    @Test
+    void answerNotifiesQuestionAuthorThroughFeign() {
+        Question q = new Question();
+        q.setId("q1");
+        q.setAuthorId("student-1");
+        q.setTitle("Titre");
+        when(repository.findById("q1")).thenReturn(Optional.of(q));
+
+        service.addAnswer("q1", new AnswerRequest("teacher-1", "Reponse"));
+
+        ArgumentCaptor<NotificationRequest> captor = ArgumentCaptor.forClass(NotificationRequest.class);
+        verify(notificationGateway).notifyQuietly(captor.capture());
+        assertThat(captor.getValue().recipientId()).isEqualTo("student-1");
+        assertThat(captor.getValue().type()).isEqualTo("NEW_ANSWER");
+        assertThat(captor.getValue().questionId()).isEqualTo("q1");
+    }
+
+    @Test
+    void authorAnsweringOwnQuestionIsNotNotified() {
+        Question q = new Question();
+        q.setId("q1");
+        q.setAuthorId("student-1");
+        when(repository.findById("q1")).thenReturn(Optional.of(q));
+
+        service.addAnswer("q1", new AnswerRequest("student-1", "Je reponds moi-meme"));
+
+        verify(notificationGateway, never()).notifyQuietly(any());
     }
 }

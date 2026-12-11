@@ -29,12 +29,16 @@ spring:
             - id: ms4-forum-api
               uri: lb://ms4-forum
               predicates:
-                - Path=/api/questions,/api/questions/**,/api/answers/**
+                - Path=/api/questions,/api/questions/**,/api/answers/**,/api/forum/**
               filters:
                 - name: CircuitBreaker
                   args:
                     name: ms4ForumCB
                     fallbackUri: forward:/fallback/ms4-forum
+            - id: notification-service-api
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/notifications,/api/notifications/**
             # ===== Documentation OpenAPI de chaque microservice (pour le Swagger unifie) =====
             - id: ms1-courses-docs
               uri: lb://ms1-courses
@@ -60,6 +64,12 @@ spring:
                 - Path=/docs/ms4-forum/**
               filters:
                 - RewritePath=/docs/ms4-forum/(?<segment>.*), /${segment}
+            - id: notification-service-docs
+              uri: lb://notification-service
+              predicates:
+                - Path=/docs/notification-service/**
+              filters:
+                - RewritePath=/docs/notification-service/(?<segment>.*), /${segment}
 
 # ===== Portail Swagger unifie : http://localhost:8080/swagger-ui.html =====
 springdoc:
@@ -75,6 +85,8 @@ springdoc:
         url: /docs/ms3-reclamations/v3/api-docs
       - name: MS4 Forum
         url: /docs/ms4-forum/v3/api-docs
+      - name: Notifications
+        url: /docs/notification-service/v3/api-docs
 
 # ===== Circuit Breaker (Resilience4j) sur la route MS4 =====
 resilience4j:
