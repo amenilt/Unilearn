@@ -349,7 +349,8 @@ La Gateway (`backend/platform/gateway`, port **8080**) est le **point d'accès u
 | `ms1-courses-api` | `/api/courses/**`, `/api/chapters/**`, `/api/categories/**`, `/api/subjects/**`, `/api/enrollments/**` | `ms1-courses` |
 | `ms2-quiz-api` | `/api/quizzes/**` | `quiz-service` |
 | `ms3-reclamations-api` | `/api/claims/**` | `ms3-reclamations` |
-| `ms4-forum-api` | `/api/questions/**`, `/api/answers/**` (+ Circuit Breaker) | `ms4-forum` |
+| `ms4-forum-api` | `/api/questions/**`, `/api/answers/**`, `/api/forum/**` (+ Circuit Breaker) | `ms4-forum` |
+| `notification-service-api` | `/api/notifications/**` | `notification-service` |
 | `*-docs` | `/docs/<service>/v3/api-docs` | documentation OpenAPI de chaque MS |
 
 Exemple : `http://localhost:8080/api/questions` au lieu de `http://localhost:8084/api/questions`.
@@ -406,6 +407,68 @@ Test : arrêter les deux instances de MS4, appeler `GET http://localhost:8080/ap
 
 Collection : `docs/postman/UniLearn-Gateway.postman_collection.json` (variable `gateway = http://localhost:8080`), avec au moins une requête par microservice passant par la Gateway.
 
+## Communication MS4 ↔ Notification (Chapitres 6 et 7)
+
+MS4 Forum communique avec un nouveau microservice **`notification-service`** (`backend/services/notification-service`, port **8095**, base H2) de deux façons :
+
+```text
+                     (1) synchrone : OpenFeign via Eureka
+  ┌──────────────┐  POST /api/notifications  ┌──────────────────────┐
+  │  MS4 Forum   │ ────────────────────────▶ │ notification-service │
+  │   (8084)     │                           │       (8095)         │
+  │              │   (2) asynchrone : RabbitMQ (queue forumQueue)   │
+  │  Producer ───┼──▶ [ RabbitMQ 5672 ] ───▶ ForumEventConsumer     │
+  └──────────────┘                           └──────────────────────┘
+```
+
+| Événement dans MS4 | Mode | Ce qui se passe |
+|---|---|---|
+| Nouvelle **question** (`POST /api/questions`) | **Asynchrone (RabbitMQ)** | `ForumEventProducer` publie « Nouvelle question sur le forum : … » dans `forumQueue`. `ForumEventConsumer` l'affiche dans la console et l'enregistre (destinataire `all`). |
+| Nouvelle **réponse** (`POST /api/questions/{id}/answers`) | **Synchrone (OpenFeign)** | `NotificationClient` (`@FeignClient(name = "notification-service")`) crée une notification pour l'auteur de la question. Protégé par un Circuit Breaker : si le service est arrêté, la réponse est quand même enregistrée (fallback). |
+| `GET /api/forum/notifications/user/{userId}` et `/api/forum/notifications/{id}` | **Synchrone (OpenFeign)** | MS4 interroge notification-service ; les erreurs distantes sont traduites (404 / 503). |
+
+### Chapitre 6 — OpenFeign
+
+- `@EnableFeignClients` dans `Ms4ForumApplication`, client `client/NotificationClient`, DTO distants `client/NotificationDtos`.
+- Pas d'URL en dur : le nom `notification-service` est résolu par **Eureka** + Spring Cloud LoadBalancer.
+- `client/NotificationGateway` : `CircuitBreakerFactory.create("notification").run(..., fallback)` (Resilience4j, timeout 3 s).
+- Logs Feign (`logger-level: basic`) : `---> POST http://notification-service/api/notifications` puis `<--- HTTP/1.1 201`.
+
+| Erreur distante | Réponse de MS4 |
+|---|---|
+| `FeignException.NotFound` | 404 |
+| `RetryableException` (service arrêté / connexion refusée) | 503 |
+| `DecodeException` | 502 |
+| Autre `FeignException` (aucune instance dans Eureka…) | 503 |
+
+### Chapitre 7 — RabbitMQ
+
+1. Installer **Erlang** puis **RabbitMQ**, ajouter `...\RabbitMQ Server\rabbitmq_server-x.x.x\sbin` au `PATH`.
+2. En administrateur : `rabbitmq-plugins enable rabbitmq_management` puis `rabbitmq-service start`.
+3. Interface : http://localhost:15672 (`guest` / `guest`).
+
+Dépendance `spring-boot-starter-amqp` et propriétés `spring.rabbitmq.*` (localhost:5672, guest/guest) dans les deux projets. La queue durable `forumQueue` est déclarée par le consommateur (`RabbitMQConfig`) et aussi côté MS4. Si RabbitMQ est arrêté, la question est quand même enregistrée dans MongoDB (le producteur journalise un avertissement).
+
+### Ordre de démarrage
+
+1. RabbitMQ — 2. MongoDB — 3. Eureka (8761) — 4. `notification-service` (8095) — 5. MS4 Forum (8084) — 6. Gateway (8080, optionnel)
+
+### Tests réalisés
+
+| # | Scénario | Résultat |
+|---|---|---|
+| 1 | `POST /api/questions` | 201 ; console MS4 : `Notification envoyee a RabbitMQ : …` ; console notification : `NOUVELLE NOTIFICATION` |
+| 2 | `POST /api/questions/{id}/answers` | 201 ; logs Feign `---> POST http://notification-service/api/notifications` / `<--- HTTP/1.1 201` |
+| 3 | `GET /api/forum/notifications/user/student-1` | 200 : notifications `FEIGN` (réponse) + `RABBITMQ` (question) |
+| 4 | `GET /api/forum/notifications/999` | 404 |
+| 5 | notification-service arrêté, `POST /api/questions` | 201 ; `forumQueue` : 1 message **Ready**, 0 consommateur |
+| 6 | notification-service arrêté, `POST .../answers` | 201 grâce au fallback (`[FALLBACK] notification-service indisponible`) |
+| 7 | notification-service arrêté, `GET /api/forum/notifications/user/student-1` | 503 |
+| 8 | Redémarrage de notification-service | le message en attente est consommé : Ready 0, 1 consommateur |
+| 9 | RabbitMQ arrêté, `POST /api/questions` | 201 (question enregistrée, avertissement dans les logs) |
+
+Via la Gateway : `http://localhost:8080/api/notifications/**` et `http://localhost:8080/api/forum/**` ; Swagger unifié : entrée **Notifications**.
+
 ## Tests
 
 Exécutez tous les modules :
@@ -439,10 +502,12 @@ Les tests H2 vérifient les migrations Flyway et Hibernate. Le test Testcontaine
 - [x] API Gateway
 - [x] MS1 Cours, modèles JPA, migrations Flyway et tests
 - [ ] Keycloak
-- [ ] RabbitMQ
+- [x] RabbitMQ (MS4 Forum → notification-service)
 - [ ] MS2 Quiz
 - [ ] MS3 Réclamations
 - [x] MS4 Forum (CRUD, MongoDB, Eureka, Actuator)
+- [x] Communication synchrone OpenFeign (MS4 → notification-service)
+- [x] Notification Service (H2, consommateur RabbitMQ)
 - [ ] MS5 Duels et badges
 - [ ] Frontend Angular
 - [ ] MS6 UniLearn AI

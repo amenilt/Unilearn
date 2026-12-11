@@ -5,6 +5,21 @@ spring:
   data:
     mongodb:
       uri: ${MS4_MONGO_URI:mongodb://localhost:27017/unilearn_forum}
+  # ===== Chapitre 7 : communication AMQP avec RabbitMQ =====
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+  # ===== Chapitre 6 : OpenFeign (logs des appels synchrones) =====
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            logger-level: basic
+            connect-timeout: 2000
+            read-timeout: 3000
 
 eureka:
   client:
@@ -13,6 +28,7 @@ eureka:
       defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/,http://localhost:8762/eureka/}
     register-with-eureka: true
     fetch-registry: true
+    registry-fetch-interval-seconds: 5
   instance:
     prefer-ip-address: true
     # un id par port pour voir les 2 instances dans le dashboard
@@ -46,3 +62,22 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+
+# ===== Chapitre 6 : Circuit Breaker de l'appel Feign vers notification-service =====
+resilience4j:
+  circuitbreaker:
+    instances:
+      notification:
+        sliding-window-size: 5
+        minimum-number-of-calls: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+  timelimiter:
+    instances:
+      notification:
+        timeout-duration: 3s
+
+logging:
+  level:
+    # affiche les lignes "---> POST http://notification-service/..." du logger Feign
+    com.unilearn.ms4.forum.client: DEBUG

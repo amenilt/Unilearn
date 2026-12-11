@@ -239,10 +239,18 @@ Documentation interactive : <http://localhost:8084/swagger-ui.html>
 mvn -f backend/pom.xml -pl services/ms4-forum test
 ```
 
-`ForumServiceTest` vérifie : création d'une question non résolue, ajout d'une réponse, 404 sur une question inconnue, 409 sur un double vote, et passage à `solved` après acceptation.
+`ForumServiceTest` vérifie : création d'une question non résolue, ajout d'une réponse, 404 sur une question inconnue, 409 sur un double vote, passage à `solved` après acceptation, publication RabbitMQ à la création d'une question et appel Feign vers notification-service à l'ajout d'une réponse.
+
+## Communication avec notification-service (Chapitres 6 et 7)
+
+- **OpenFeign (synchrone)** : `client/NotificationClient` (`@FeignClient(name = "notification-service")`), protégé par un Circuit Breaker dans `client/NotificationGateway`. Utilisé à l'ajout d'une réponse et par `GET /api/forum/notifications/user/{userId}` et `GET /api/forum/notifications/{id}`.
+- **RabbitMQ (asynchrone)** : `messaging/ForumEventProducer` publie « Nouvelle question sur le forum : … » dans la queue `forumQueue` à chaque création de question.
+- Erreurs distantes : 404 (`FeignException.NotFound`), 503 (`RetryableException`, service arrêté), 502 (`DecodeException`).
+
+Détails, ordre de démarrage et tests : voir la section *Communication MS4 ↔ Notification* du README principal et `backend/services/notification-service/README.md`.
 
 ## Évolutions prévues
 
-- Vérifier l'existence du cours auprès de MS1 via OpenFeign (avec fallback si MS1 est indisponible).
+- Vérifier l'existence du cours auprès de MS1 via OpenFeign (nécessite un jeton Keycloak).
 - Publier l'événement `answer.posted` vers MS5 (Duels & Badges) via RabbitMQ.
 - Sécuriser l'API avec Keycloak : l'`authorId` sera lu dans le jeton JWT.

@@ -1,0 +1,52 @@
+# Configuration servie par le Config Server pour notification-service
+server:
+  port: ${SERVER_PORT:8095}
+
+spring:
+  # Base H2 en memoire (console : http://localhost:8095/h2-console)
+  datasource:
+    url: jdbc:h2:mem:notification_db;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  h2:
+    console:
+      enabled: true
+  # Communication AMQP avec RabbitMQ (Chapitre 7)
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/,http://localhost:8762/eureka/}
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+
+info:
+  app:
+    name: UniLearn - Notification Service
+    description: Notifications du forum (OpenFeign + RabbitMQ)
+    version: 1.0.0-SNAPSHOT
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
