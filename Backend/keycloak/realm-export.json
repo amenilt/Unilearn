@@ -1,0 +1,64 @@
+{
+  "realm": "unilearn",
+  "enabled": true,
+  "sslRequired": "none",
+  "accessTokenLifespan": 3600,
+  "roles": {
+    "realm": [
+      { "name": "STUDENT", "description": "Etudiant : depose et suit ses reclamations" },
+      { "name": "TEACHER", "description": "Enseignant : traite les reclamations, voit les dossiers" },
+      { "name": "ADMIN", "description": "Administrateur : tous les droits, suppression" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "unilearn-front",
+      "name": "Front Angular UniLearn",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["*"],
+      "webOrigins": ["*"]
+    },
+    {
+      "clientId": "gateway",
+      "name": "API Gateway (atelier : flux Client Credentials avec Postman)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "gateway-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "rootUrl": "http://localhost:8090",
+      "redirectUris": ["*"],
+      "webOrigins": ["*"]
+    }
+  ],
+  "users": [
+    {
+      "username": "etu-001", "enabled": true, "emailVerified": true,
+      "firstName": "Mohamed", "lastName": "Rhouma", "email": "mohamed.rhouma@esprit.tn",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "realmRoles": ["STUDENT"]
+    },
+    {
+      "username": "etu-002", "enabled": true, "emailVerified": true,
+      "firstName": "Ameni", "lastName": "Ltaifi", "email": "ameni.ltaifi@esprit.tn",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "realmRoles": ["STUDENT"]
+    },
+    {
+      "username": "ens-010", "enabled": true, "emailVerified": true,
+      "firstName": "Enseignant", "lastName": "Cours1", "email": "ens-010@esprit.tn",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "realmRoles": ["TEACHER"]
+    },
+    {
+      "username": "admin", "enabled": true, "emailVerified": true,
+      "firstName": "Admin", "lastName": "UniLearn", "email": "admin@esprit.tn",
+      "credentials": [{ "type": "password", "value": "admin", "temporary": false }],
+      "realmRoles": ["STUDENT", "TEACHER", "ADMIN"]
+    }
+  ]
+}

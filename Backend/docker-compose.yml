@@ -1,29 +1,300 @@
-# Infrastructure UniLearn : messagerie + bases de donnees des coequipiers
-# Lancer : docker compose up -d
+# =====================================================================================
+#  UniLearn - Mohamed Rhouma (MS3 Reclamations) : application multi-conteneurs
+#  Lancer :  docker compose up -d --build        Arreter :  docker compose down
+#
+#  Ordre de demarrage (depends_on + healthcheck) :
+#   1) bases de donnees + RabbitMQ + Keycloak + Eureka   (attendus "healthy")
+#   2) fournisseurs MS1-COURS et MS-ETUDIANTS
+#   3) MS3 Reclamations et MS5 Duels
+#   4) API Gateway                    5) front Angular
+#  Un seul reseau : unilearn-net (les conteneurs se trouvent par leur nom : eureka, ms3...).
+#  Chaque conteneur a son volume Docker (donnees des bases, logs des microservices).
+# =====================================================================================
+name: unilearn
+
+x-spring-healthcheck: &spring-health
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 40s
+
 services:
-  rabbitmq:
+  # ---------------------------------------------------------------- bases de donnees
+  mysql-reclamations:            # base de MS3
+    image: mysql:8.0
+    container_name: unilearn-mysql-reclamations
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: reclamations_db
+    volumes: [mysql-reclamations-data:/var/lib/mysql]
+    networks: [unilearn-net]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  postgres-cours:                # base de MS1-COURS
+    image: postgres:16-alpine
+    container_name: unilearn-postgres-cours
+    environment: { POSTGRES_DB: cours_db, POSTGRES_USER: cours, POSTGRES_PASSWORD: cours }
+    volumes: [postgres-cours-data:/var/lib/postgresql/data]
+    networks: [unilearn-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cours -d cours_db"]
+      interval: 5s
+      retries: 20
+
+  postgres-etudiants:            # base de MS-ETUDIANTS
+    image: postgres:16-alpine
+    container_name: unilearn-postgres-etudiants
+    environment: { POSTGRES_DB: etudiants_db, POSTGRES_USER: etudiants, POSTGRES_PASSWORD: etudiants }
+    volumes: [postgres-etudiants-data:/var/lib/postgresql/data]
+    networks: [unilearn-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etudiants -d etudiants_db"]
+      interval: 5s
+      retries: 20
+
+  mongo-duels:                   # base de MS5
+    image: mongo:7
+    container_name: unilearn-mongo-duels
+    volumes: [mongo-duels-data:/data/db]
+    networks: [unilearn-net]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      retries: 20
+
+  # ---------------------------------------------------------------- infrastructure
+  rabbitmq:                      # messagerie asynchrone MS3 <-> MS5
     image: rabbitmq:3.13-management
     container_name: unilearn-rabbitmq
-    ports:
-      - "5672:5672"     # AMQP (Spring + Node.js)
-      - "15672:15672"   # console web : http://localhost:15672 (guest / guest)
+    ports: ["5672:5672", "15672:15672"]     # console : http://localhost:15672 (guest / guest)
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    networks: [unilearn-net]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
-      retries: 10
+      retries: 20
 
-  postgres-quiz:        # base de MS2 Quiz (Ameni)
-    image: postgres:16-alpine
-    container_name: unilearn-postgres-quiz
+  keycloak:                      # serveur d'authentification (realm "unilearn" importe au demarrage)
+    image: quay.io/keycloak/keycloak:24.0
+    container_name: unilearn-keycloak
+    command: ["start-dev", "--import-realm"]
     environment:
-      POSTGRES_DB: quiz_db
-      POSTGRES_USER: quiz_user
-      POSTGRES_PASSWORD: quiz_dev_password
-    ports:
-      - "5432:5432"
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+    ports: ["8180:8080"]                    # console : http://localhost:8180 (admin / admin)
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+      - keycloak-data:/opt/keycloak/data      # base interne de Keycloak (realm, utilisateurs)
+    networks: [unilearn-net]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      retries: 30
+      start_period: 30s
 
-  mongo-forum:          # base de MS4 Forum (Akrem)
-    image: mongo:7
-    container_name: unilearn-mongo-forum
-    ports:
-      - "27017:27017"
+  eureka:                        # annuaire des microservices
+    build: ./eureka-server
+    image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-eureka:1.0
+    container_name: unilearn-eureka
+    ports: ["8761:8761"]
+    environment:
+      LOGGING_FILE_NAME: /app/logs/eureka.log
+    volumes: [eureka-logs:/app/logs]
+    networks: [unilearn-net]
+    healthcheck:
+      <<: *spring-health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8761"]
+
+  # ---------------------------------------------------------------- fournisseurs (appeles par MS3 en Feign)
+  ms1-cours:
+    build: ./ms1-cours-test
+    image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-ms1-cours:1.0
+    container_name: unilearn-ms1-cours
+    ports: ["8081:8081"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-cours:5432/cours_db
+      SPRING_DATASOURCE_USERNAME: cours
+      SPRING_DATASOURCE_PASSWORD: cours
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms1-cours"}}}'
+      LOGGING_FILE_NAME: /app/logs/ms1-cours.log
+    volumes: [ms1-cours-logs:/app/logs]
+    networks: [unilearn-net]
+    depends_on:
+      postgres-cours: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      <<: *spring-health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8081"]
+
+  ms-etudiants:
+    build: ./ms-etudiants-test
+    image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-ms-etudiants:1.0
+    container_name: unilearn-ms-etudiants
+    ports: ["8082:8082"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-etudiants:5432/etudiants_db
+      SPRING_DATASOURCE_USERNAME: etudiants
+      SPRING_DATASOURCE_PASSWORD: etudiants
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms-etudiants"}}}'
+      LOGGING_FILE_NAME: /app/logs/ms-etudiants.log
+    volumes: [ms-etudiants-logs:/app/logs]
+    networks: [unilearn-net]
+    depends_on:
+      postgres-etudiants: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      <<: *spring-health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8082"]
+
+  # ---------------------------------------------------------------- MS3 Reclamations (Mohamed)
+  ms3:
+    build: ./reclamation-service
+    image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-ms3-reclamations:1.0
+    container_name: unilearn-ms3
+    ports: ["8083:8083"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-reclamations:3306/reclamations_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_SQL_INIT_MODE: always
+      SPRING_SQL_INIT_CONTINUE_ON_ERROR: "true"
+      SPRING_H2_CONSOLE_ENABLED: "false"
+      SPRING_RABBITMQ_HOST: rabbitmq
+      UNILEARN_SECURITY_ENABLED: "true"
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/unilearn/protocol/openid-connect/certs
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms3"}}}'
+      LOGGING_FILE_NAME: /app/logs/ms3.log
+    volumes: [ms3-logs:/app/logs]
+    networks: [unilearn-net]
+    depends_on:
+      mysql-reclamations: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+      ms1-cours: { condition: service_healthy }
+      ms-etudiants: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      <<: *spring-health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8083"]
+
+  # ---------------------------------------------------------------- MS5 Duels (partage, Node.js)
+  ms5:
+    build: ./duels-service
+    image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-ms5-duels:1.0
+    container_name: unilearn-ms5
+    ports: ["8085:8085"]
+    environment:
+      PORT: "8085"
+      HOST: ms5
+      IP_ADDR: ms5
+      EUREKA_URLS: http://eureka:8761/eureka
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672
+      MONGO_URL: mongodb://mongo-duels:27017
+    volumes: [ms5-logs:/app/logs]
+    networks: [unilearn-net]
+    depends_on:
+      mongo-duels: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/health || exit 1"]
+      interval: 10s
+      retries: 20
+
+  # ---------------------------------------------------------------- API Gateway (seule porte d'entree)
+  gateway:
+    build: ./api-gateway
+    image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-gateway:1.0
+    container_name: unilearn-gateway
+    ports: ["8090:8090"]
+    environment:
+      UNILEARN_SECURITY_ENABLED: "true"
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/unilearn/protocol/openid-connect/certs
+      UNILEARN_CORS_ALLOWED_ORIGINS: http://localhost:4300,http://localhost:4200
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"gateway"}}}'
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD_GATEWAY: INFO
+      LOGGING_LEVEL_REACTOR_NETTY_HTTP_CLIENT: INFO
+      LOGGING_FILE_NAME: /app/logs/gateway.log
+    volumes: [gateway-logs:/app/logs]
+    networks: [unilearn-net]
+    depends_on:
+      keycloak: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+      ms3: { condition: service_healthy }
+      ms5: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      <<: *spring-health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8090"]
+
+  # ---------------------------------------------------------------- front Angular (appelle UNIQUEMENT la Gateway)
+  front:
+    build: ../Frontend/unilearn-front
+    image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-front:1.0
+    container_name: unilearn-front
+    ports: ["4300:80"]                      # http://localhost:4300
+    volumes: [front-logs:/var/log/nginx]
+    networks: [unilearn-net]
+    depends_on:
+      gateway: { condition: service_healthy }
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- monitoring (valeur ajoutee)
+  prometheus:                    # collecte les metriques /actuator/prometheus toutes les 10 s
+    image: prom/prometheus:v2.54.1
+    container_name: unilearn-prometheus
+    ports: ["9090:9090"]                    # http://localhost:9090
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [unilearn-net]
+    depends_on:
+      ms3: { condition: service_healthy }
+      gateway: { condition: service_healthy }
+
+  grafana:                       # tableaux de bord (source Prometheus et dashboard provisionnes)
+    image: grafana/grafana:11.2.0
+    container_name: unilearn-grafana
+    ports: ["3000:3000"]                    # http://localhost:3000 (admin / admin)
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/unilearn.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks: [unilearn-net]
+    depends_on: [prometheus]
+
+networks:
+  unilearn-net:
+    driver: bridge
+
+volumes:
+  mysql-reclamations-data:
+  postgres-cours-data:
+  postgres-etudiants-data:
+  mongo-duels-data:
+  rabbitmq-data:
+  keycloak-data:
+  eureka-logs:
+  ms1-cours-logs:
+  ms-etudiants-logs:
+  ms3-logs:
+  ms5-logs:
+  gateway-logs:
+  front-logs:
+  prometheus-data:
+  grafana-data:
