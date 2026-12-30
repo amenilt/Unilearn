@@ -30,6 +30,9 @@ public class Course {
     public void setTeacherId(String teacherId) { this.teacherId = teacherId; }
     public boolean isAvailable() { return available; }
     public void setAvailable(boolean available) { this.available = available; }
+    /** Meme champ que le vrai MS1 (PUBLISHED / ARCHIVED), utilise par MS2 Quiz. Calcule, non stocke. */
+    @Transient
+    public String getStatus() { return available ? "PUBLISHED" : "ARCHIVED"; }
     public String getServedBy() { return servedBy; }
     public void setServedBy(String servedBy) { this.servedBy = servedBy; }
 }
