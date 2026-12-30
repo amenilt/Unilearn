@@ -2,6 +2,7 @@ package com.unilearn.notification.controller;
 
 import com.unilearn.notification.dto.NotificationDtos.NotificationRequest;
 import com.unilearn.notification.dto.NotificationDtos.NotificationResponse;
+import com.unilearn.notification.entity.Notification;
 import com.unilearn.notification.service.NotificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -11,6 +12,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -36,9 +40,10 @@ public class NotificationController {
     @ApiResponse(responseCode = "400", description = "Donnees invalides")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public NotificationResponse create(@Valid @RequestBody NotificationRequest req) {
-        log.info("[NOTIFICATION:{}] POST /api/notifications -> {} pour {}", port, req.type(), req.recipientId());
-        return NotificationResponse.of(service.create(req));
+    public NotificationResponse create(@Valid @RequestBody NotificationRequest req, Authentication auth) {
+        log.info("[NOTIFICATION:{}] POST /api/notifications -> {} pour {} (jeton de {})",
+                port, req.type(), req.recipientId(), auth.getName());
+        return NotificationResponse.of(service.create(req, auth.getName()));
     }
 
     @Operation(summary = "Lister toutes les notifications")
@@ -50,12 +55,19 @@ public class NotificationController {
     @Operation(summary = "Recuperer une notification par ID")
     @ApiResponse(responseCode = "404", description = "Notification introuvable")
     @GetMapping("/{id}")
-    public NotificationResponse findById(@PathVariable Long id) {
+    public NotificationResponse findById(@PathVariable Long id, Authentication auth) {
         log.info("[NOTIFICATION:{}] GET /api/notifications/{}", port, id);
-        return NotificationResponse.of(service.findById(id));
+        Notification n = service.findById(id);
+        boolean mine = n.getRecipientId().equals(auth.getName()) || Notification.ALL_USERS.equals(n.getRecipientId());
+        if (!mine && !isStaff(auth)) {
+            throw new AccessDeniedException("Notification d'un autre utilisateur");
+        }
+        return NotificationResponse.of(n);
     }
 
     @Operation(summary = "Notifications d'un utilisateur (personnelles + diffusees)")
+    @ApiResponse(responseCode = "403", description = "Un etudiant ne peut lire que ses propres notifications")
+    @PreAuthorize("#userId == authentication.name or hasAnyRole('TEACHER', 'ADMIN')")
     @GetMapping("/user/{userId}")
     public List<NotificationResponse> findForUser(@PathVariable String userId) {
         log.info("[NOTIFICATION:{}] GET /api/notifications/user/{}", port, userId);
@@ -73,5 +85,10 @@ public class NotificationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         service.delete(id);
+    }
+
+    private static boolean isStaff(Authentication auth) {
+        return auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_TEACHER") || a.getAuthority().equals("ROLE_ADMIN"));
     }
 }

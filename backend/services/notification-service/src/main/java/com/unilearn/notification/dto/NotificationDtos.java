@@ -30,11 +30,12 @@ public final class NotificationDtos {
             String message,
             String questionId,
             boolean read,
+            String triggeredBy,
             Instant createdAt) {
 
         public static NotificationResponse of(Notification n) {
             return new NotificationResponse(n.getId(), n.getRecipientId(), n.getType(), n.getChannel(),
-                    n.getMessage(), n.getQuestionId(), n.isRead(), n.getCreatedAt());
+                    n.getMessage(), n.getQuestionId(), n.isRead(), n.getTriggeredBy(), n.getCreatedAt());
         }
     }
 }

@@ -1,8 +1,45 @@
+# =====================================================================
+#  UniLearn - docker-compose (Homework s8 conteneurisation + s9 Keycloak)
+#
+#  1. Construire les jars :   mvn -f backend/pom.xml -DskipTests package
+#  2. Lancer tout :           docker compose up -d --build
+#  3. Pousser sur DockerHub : docker compose push   (DOCKERHUB_USER dans .env)
+#
+#  Ordre de demarrage (depends_on + healthcheck) :
+#   bases de donnees, RabbitMQ, Keycloak
+#     -> Config Server -> Eureka 1 et 2
+#       -> notification-service -> MS1, MS4 (x2) -> Gateway
+#  Un seul reseau (unilearn-net) ; chaque conteneur a son volume.
+# =====================================================================
+
+x-spring-common: &spring-common
+  restart: unless-stopped
+  networks: [unilearn-net]
+  environment: &spring-env
+    CONFIG_SERVER_URL: http://config-server:8888
+    EUREKA_SERVER_URL: http://eureka-1:8761/eureka/,http://eureka-2:8762/eureka/
+    # Keycloak : le claim "iss" vaut toujours http://localhost:8180 (KC_HOSTNAME),
+    # les cles publiques sont lues dans le reseau Docker (keycloak:8080)
+    KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/unilearn
+    KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/unilearn/protocol/openid-connect/certs
+    RABBITMQ_HOST: rabbitmq
+    JAVA_OPTS: "-Xms128m -Xmx384m"
+
+x-healthcheck-spring: &healthcheck-spring
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 30s
+
 services:
+
+  # ------------------------- Bases de donnees -------------------------
+
   mysql-ms1:
     image: mysql:8.0
     container_name: unilearn-mysql-ms1
     restart: unless-stopped
+    networks: [unilearn-net]
     environment:
       MYSQL_DATABASE: ${MS1_DB_NAME:-unilearn_courses}
       MYSQL_USER: ${MS1_DB_USER:-unilearn_ms1}
@@ -23,11 +60,278 @@ services:
     image: mongo:7
     container_name: unilearn-mongo-ms4
     restart: unless-stopped
+    networks: [unilearn-net]
     ports:
       - "${MS4_MONGO_PORT:-27017}:27017"
     volumes:
       - mongo-ms4-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  postgres-notification:
+    image: postgres:16-alpine
+    container_name: unilearn-postgres-notification
+    restart: unless-stopped
+    networks: [unilearn-net]
+    environment:
+      POSTGRES_DB: unilearn_notifications
+      POSTGRES_USER: unilearn_notif
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-unilearn-notif-local}
+    volumes:
+      - postgres-notification-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unilearn_notif -d unilearn_notifications"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # ------------------------- Broker et securite -------------------------
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: unilearn-rabbitmq
+    restart: unless-stopped
+    networks: [unilearn-net]
+    ports:
+      - "5672:5672"     # AMQP
+      - "15672:15672"   # interface web (guest / guest)
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: unilearn-keycloak
+    restart: unless-stopped
+    networks: [unilearn-net]
+    # --import-realm : charge infra/keycloak/unilearn-realm.json (realm, clients, roles, users)
+    command: ["start-dev", "--import-realm", "--http-port=8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # URL publique fixe -> claim "iss" identique depuis le navigateur, Postman et les conteneurs
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8180:8080"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # l'image Keycloak n'a pas curl : requete HTTP via /dev/tcp sur le port de management 9000
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # ------------------------- Socle Spring Cloud -------------------------
+
+  config-server:
+    <<: *spring-common
+    build: ./backend/platform/config-server
+    image: ${DOCKERHUB_USER:-unilearn}/unilearn-config-server:1.0
+    container_name: unilearn-config-server
+    environment:
+      CONFIG_REPOSITORY: file:/config/
+      EUREKA_SERVER_URL: http://eureka-1:8761/eureka/
+      LOGGING_FILE_NAME: /app/logs/config-server.log
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./infra/config:/config:ro
+      - config-server-logs:/app/logs
+    healthcheck:
+      <<: *healthcheck-spring
+      test: ["CMD", "curl", "-fs", "http://localhost:8888/actuator/health"]
+
+  eureka-1:
+    <<: *spring-common
+    build: ./backend/platform/eureka-server
+    image: ${DOCKERHUB_USER:-unilearn}/unilearn-eureka-server:1.0
+    container_name: unilearn-eureka-1
+    # deux serveurs Eureka qui se repliquent (peers)
+    command:
+      - --eureka.instance.hostname=eureka-1
+      - --eureka.client.register-with-eureka=true
+      - --eureka.client.fetch-registry=true
+      - --eureka.client.service-url.defaultZone=http://eureka-2:8762/eureka/
+    environment:
+      SERVER_PORT: 8761
+      CONFIG_SERVER_URL: http://config-server:8888
+      LOGGING_FILE_NAME: /app/logs/eureka-1.log
+    ports:
+      - "8761:8761"
+    volumes:
+      - eureka-1-logs:/app/logs
+    depends_on:
+      config-server: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck-spring
+      test: ["CMD", "curl", "-fs", "http://localhost:8761/actuator/health"]
+
+  eureka-2:
+    <<: *spring-common
+    build: ./backend/platform/eureka-server
+    image: ${DOCKERHUB_USER:-unilearn}/unilearn-eureka-server:1.0
+    container_name: unilearn-eureka-2
+    command:
+      - --eureka.instance.hostname=eureka-2
+      - --eureka.client.register-with-eureka=true
+      - --eureka.client.fetch-registry=true
+      - --eureka.client.service-url.defaultZone=http://eureka-1:8761/eureka/
+    environment:
+      SERVER_PORT: 8762
+      CONFIG_SERVER_URL: http://config-server:8888
+      LOGGING_FILE_NAME: /app/logs/eureka-2.log
+    ports:
+      - "8762:8762"
+    volumes:
+      - eureka-2-logs:/app/logs
+    depends_on:
+      eureka-1: { condition: service_started }
+    healthcheck:
+      <<: *healthcheck-spring
+      test: ["CMD", "curl", "-fs", "http://localhost:8762/actuator/health"]
+
+  # ------------------------- Microservices -------------------------
+
+  notification-service:
+    <<: *spring-common
+    build: ./backend/services/notification-service
+    image: ${DOCKERHUB_USER:-unilearn}/unilearn-notification-service:1.0
+    container_name: unilearn-notification-service
+    environment:
+      <<: *spring-env
+      SPRING_PROFILES_ACTIVE: docker
+      NOTIFICATION_DB_HOST: postgres-notification
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-unilearn-notif-local}
+      LOGGING_FILE_NAME: /app/logs/notification-service.log
+    ports:
+      - "8095:8095"
+    volumes:
+      - notification-logs:/app/logs
+    depends_on:
+      postgres-notification: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      eureka-1: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck-spring
+      test: ["CMD", "curl", "-fs", "http://localhost:8095/actuator/health"]
+
+  ms1-courses:
+    <<: *spring-common
+    build: ./backend/services/ms1-courses
+    image: ${DOCKERHUB_USER:-unilearn}/unilearn-ms1-courses:1.0
+    container_name: unilearn-ms1-courses
+    environment:
+      <<: *spring-env
+      MS1_DB_HOST: mysql-ms1
+      MS1_DB_NAME: ${MS1_DB_NAME:-unilearn_courses}
+      MS1_DB_USER: ${MS1_DB_USER:-unilearn_ms1}
+      MS1_DB_PASSWORD: ${MS1_DB_PASSWORD:?Set MS1_DB_PASSWORD in .env}
+      LOGGING_FILE_NAME: /app/logs/ms1-courses.log
+    ports:
+      - "8081:8081"
+    volumes:
+      - ms1-logs:/app/logs
+    depends_on:
+      mysql-ms1: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      eureka-1: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck-spring
+      test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health"]
+
+  # MS4 : deux instances pour verifier le load balancing (Random) de la Gateway
+  ms4-forum-1:
+    <<: *spring-common
+    build: ./backend/services/ms4-forum
+    image: ${DOCKERHUB_USER:-unilearn}/unilearn-ms4-forum:1.0
+    container_name: unilearn-ms4-forum-1
+    environment: &ms4-env
+      <<: *spring-env
+      SERVER_PORT: 8084
+      MS4_MONGO_URI: mongodb://mongo-ms4:27017/unilearn_forum
+      LOGGING_FILE_NAME: /app/logs/ms4-forum-8084.log
+    ports:
+      - "8084:8084"
+    volumes:
+      - ms4-forum-logs:/app/logs
+    depends_on: &ms4-depends
+      mongo-ms4: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      notification-service: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck-spring
+      test: ["CMD", "curl", "-fs", "http://localhost:8084/actuator/health"]
+
+  ms4-forum-2:
+    <<: *spring-common
+    build: ./backend/services/ms4-forum
+    image: ${DOCKERHUB_USER:-unilearn}/unilearn-ms4-forum:1.0
+    container_name: unilearn-ms4-forum-2
+    environment:
+      <<: *ms4-env
+      SERVER_PORT: 8094
+      LOGGING_FILE_NAME: /app/logs/ms4-forum-8094.log
+    ports:
+      - "8094:8094"
+    volumes:
+      - ms4-forum-logs:/app/logs
+    depends_on:
+      <<: *ms4-depends
+      ms4-forum-1: { condition: service_started }
+    healthcheck:
+      <<: *healthcheck-spring
+      test: ["CMD", "curl", "-fs", "http://localhost:8094/actuator/health"]
+
+  # ------------------------- Point d'acces unique -------------------------
+
+  gateway:
+    <<: *spring-common
+    build: ./backend/platform/gateway
+    image: ${DOCKERHUB_USER:-unilearn}/unilearn-gateway:1.0
+    container_name: unilearn-gateway
+    environment:
+      <<: *spring-env
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:4200}
+      LOGGING_FILE_NAME: /app/logs/gateway.log
+    ports:
+      - "8080:8080"
+    volumes:
+      - gateway-logs:/app/logs
+    depends_on:
+      keycloak: { condition: service_healthy }
+      eureka-1: { condition: service_healthy }
+      ms4-forum-1: { condition: service_healthy }
+      ms1-courses: { condition: service_started }
+
+networks:
+  unilearn-net:
+    name: unilearn-net
+    driver: bridge
 
 volumes:
   mysql-ms1-data:
   mongo-ms4-data:
+  postgres-notification-data:
+  rabbitmq-data:
+  keycloak-data:
+  config-server-logs:
+  eureka-1-logs:
+  eureka-2-logs:
+  notification-logs:
+  ms1-logs:
+  ms4-forum-logs:
+  gateway-logs:

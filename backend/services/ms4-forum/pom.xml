@@ -39,6 +39,11 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
         </dependency>
+        <!-- Chapitre 8 (Homework s9) : securite Keycloak, MS4 = OAuth2 Resource Server (JWT) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
         <!-- Chapitre 6 : communication synchrone (OpenFeign + Circuit Breaker) -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>

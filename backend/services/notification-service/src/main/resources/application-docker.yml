@@ -1,0 +1,13 @@
+# Profil "docker" : base PostgreSQL dediee (conteneur postgres-notification)
+spring:
+  datasource:
+    url: jdbc:postgresql://${NOTIFICATION_DB_HOST:postgres-notification}:5432/${NOTIFICATION_DB_NAME:unilearn_notifications}
+    username: ${NOTIFICATION_DB_USER:unilearn_notif}
+    password: ${NOTIFICATION_DB_PASSWORD:unilearn-notif-local}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+  h2:
+    console:
+      enabled: false

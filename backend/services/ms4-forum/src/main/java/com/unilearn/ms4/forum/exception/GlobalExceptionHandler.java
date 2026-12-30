@@ -20,12 +20,25 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.NOT_FOUND, "Resource not found", exception.getMessage());
     }
 
+    @ExceptionHandler(BadRequestException.class)
+    ProblemDetail handleBadRequest(BadRequestException exception) {
+        return problem(HttpStatus.BAD_REQUEST, "Bad request", exception.getMessage());
+    }
+
     @ExceptionHandler(ConflictException.class)
     ProblemDetail handleConflict(ConflictException exception) {
         return problem(HttpStatus.CONFLICT, "Request conflict", exception.getMessage());
     }
 
     // ===== Erreurs des appels OpenFeign vers notification-service (Chapitre 6) =====
+
+    /** Le service distant a refuse le jeton (401) ou les droits (403). */
+    @ExceptionHandler({FeignException.Unauthorized.class, FeignException.Forbidden.class})
+    ProblemDetail handleRemoteSecurity(FeignException exception) {
+        HttpStatus status = HttpStatus.valueOf(exception.status());
+        return problem(status, status.getReasonPhrase(),
+                "notification-service a refuse l'acces (status " + exception.status() + ").");
+    }
 
     /** Le service distant a repondu 404. */
     @ExceptionHandler(FeignException.NotFound.class)

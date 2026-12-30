@@ -11,6 +11,15 @@ spring:
   data:
     mongodb:
       uri: ${MS4_MONGO_URI:mongodb://localhost:27017/unilearn_forum}
+  # ===== Chapitre 8 : Keycloak (OAuth2 Resource Server) =====
+  # issuer-uri : valeur attendue du claim "iss" (toujours http://localhost:8180, cf. KC_HOSTNAME)
+  # jwk-set-uri : ou telecharger les cles publiques (http://keycloak:8080/... dans Docker)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/unilearn}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/unilearn/protocol/openid-connect/certs}
   # ===== Chapitre 7 : communication AMQP avec RabbitMQ =====
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}

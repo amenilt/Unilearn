@@ -18,6 +18,13 @@ spring:
   h2:
     console:
       enabled: true
+  # ===== Chapitre 8 : Keycloak (OAuth2 Resource Server) =====
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/unilearn}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/unilearn/protocol/openid-connect/certs}
   # Communication AMQP avec RabbitMQ (Chapitre 7)
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}

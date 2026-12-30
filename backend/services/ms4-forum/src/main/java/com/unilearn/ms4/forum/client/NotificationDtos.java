@@ -15,6 +15,7 @@ public final class NotificationDtos {
     }
 
     public record NotificationResponse(Long id, String recipientId, String type, String channel,
-                                       String message, String questionId, boolean read, Instant createdAt) {
+                                       String message, String questionId, boolean read,
+                                       String triggeredBy, Instant createdAt) {
     }
 }

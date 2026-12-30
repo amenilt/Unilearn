@@ -72,10 +72,21 @@ Démarrer ce service **avant** MS4 pour que la queue `forumQueue` soit déclaré
 3. Dans http://localhost:15672 → *Queues and Streams* → `forumQueue` : 1 message **Ready**.
 4. Redémarrer notification-service : la console affiche `NOUVELLE NOTIFICATION` et le compteur Ready revient à 0.
 
+## Sécurité Keycloak (Chapitre 8)
+
+- OAuth2 Resource Server (`security/SecurityConfig`, `security/KeycloakRoleConverter`).
+- `POST /api/notifications` : tout utilisateur connecté (MS4 l'appelle avec le jeton de l'utilisateur) ; `GET /api/notifications/user/{userId}` : soi-même, ou `TEACHER`/`ADMIN` ; `GET /api/notifications` et `DELETE` : `ADMIN`.
+- `ForumEventConsumer` vérifie le jeton reçu dans l'en-tête AMQP `Authorization` (signature, expiration, `iss`). Sans jeton valide, le message est rejeté.
+- Champ `triggeredBy` : utilisateur Keycloak à l'origine de la notification.
+
+## Docker
+
+- `Dockerfile` (jar + `eclipse-temurin:17-jre`) ; dans `docker-compose.yml`, profil `docker` : base PostgreSQL `postgres-notification` (volume `postgres-notification-data`).
+
 ## Tests
 
 ```powershell
 mvn -f backend/pom.xml -pl services/notification-service test
 ```
 
-`NotificationServiceTest` vérifie : notification Feign personnelle, message RabbitMQ enregistré comme diffusion (`all`, canal `RABBITMQ`), 404 sur une notification inconnue.
+`NotificationServiceTest` vérifie : notification Feign personnelle (`triggeredBy`), message RabbitMQ avec jeton valide enregistré comme diffusion, message sans jeton ou avec jeton invalide rejeté, conversion des rôles Keycloak, 404 sur une notification inconnue.

@@ -42,8 +42,8 @@ public class AnswerController {
     @ApiResponse(responseCode = "200", description = "Vote enregistre")
     @ApiResponse(responseCode = "409", description = "L'utilisateur a deja vote")
     @PostMapping("/{id}/vote")
-    public Answer vote(@PathVariable String id, @Valid @RequestBody VoteRequest req) {
-        return service.vote(id, req.userId());
+    public Answer vote(@PathVariable String id, @RequestBody(required = false) VoteRequest req) {
+        return service.vote(id, QuestionController.requireAuthor(req == null ? null : req.userId()));
     }
 
     /** Marque la reponse comme acceptee et la question comme resolue. */

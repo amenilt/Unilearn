@@ -249,8 +249,15 @@ mvn -f backend/pom.xml -pl services/ms4-forum test
 
 Détails, ordre de démarrage et tests : voir la section *Communication MS4 ↔ Notification* du README principal et `backend/services/notification-service/README.md`.
 
+## Sécurité Keycloak (Chapitre 8)
+
+- MS4 est un OAuth2 Resource Server : `security/SecurityConfig`, `security/KeycloakRoleConverter` (`realm_access.roles` → `ROLE_*`), `security/CurrentUser`.
+- L'auteur (`authorId`) et le votant sont lus dans le jeton (`preferred_username`).
+- Droits : lecture et écriture pour `STUDENT`/`TEACHER`/`ADMIN`, acceptation pour `TEACHER`/`ADMIN`, suppression pour `ADMIN`.
+- Le jeton est propagé vers notification-service : en-tête HTTP pour Feign (`client/FeignTokenRelayConfig`), en-tête AMQP pour RabbitMQ (`messaging/ForumEventProducer`).
+- Image Docker : `Dockerfile` (2 instances dans `docker-compose.yml` : 8084 et 8094).
+
 ## Évolutions prévues
 
 - Vérifier l'existence du cours auprès de MS1 via OpenFeign (nécessite un jeton Keycloak).
 - Publier l'événement `answer.posted` vers MS5 (Duels & Badges) via RabbitMQ.
-- Sécuriser l'API avec Keycloak : l'`authorId` sera lu dans le jeton JWT.

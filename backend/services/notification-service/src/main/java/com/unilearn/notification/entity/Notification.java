@@ -34,6 +34,9 @@ public class Notification {
 
     private boolean read;
 
+    /** Utilisateur Keycloak a l'origine de la notification (preferred_username du jeton). */
+    private String triggeredBy;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -50,6 +53,9 @@ public class Notification {
         this.read = false;
         this.createdAt = Instant.now();
     }
+
+    public String getTriggeredBy() { return triggeredBy; }
+    public void setTriggeredBy(String triggeredBy) { this.triggeredBy = triggeredBy; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

@@ -11,17 +11,28 @@ public final class ForumDtos {
 
     private ForumDtos() {}
 
+    /** authorId est optionnel : avec un jeton Keycloak, l'auteur est le preferred_username du jeton. */
     public record QuestionRequest(
             @NotNull Long courseId,
-            @NotBlank String authorId,
+            String authorId,
             @NotBlank @Size(max = 200) String title,
             @NotBlank String body,
-            List<String> tags) {}
+            List<String> tags) {
+
+        public QuestionRequest withAuthorId(String author) {
+            return new QuestionRequest(courseId, author, title, body, tags);
+        }
+    }
 
     public record AnswerRequest(
-            @NotBlank String authorId,
-            @NotBlank String body) {}
+            String authorId,
+            @NotBlank String body) {
 
-    public record VoteRequest(
-            @NotBlank String userId) {}
+        public AnswerRequest withAuthorId(String author) {
+            return new AnswerRequest(author, body);
+        }
+    }
+
+    /** userId optionnel : avec un jeton, le votant est l'utilisateur du jeton. */
+    public record VoteRequest(String userId) {}
 }

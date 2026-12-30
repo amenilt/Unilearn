@@ -1,0 +1,161 @@
+{
+  "realm": "unilearn",
+  "enabled": true,
+  "displayName": "UniLearn",
+  "accessTokenLifespan": 1800,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "student",
+        "description": "Etudiant : pose des questions, repond, vote"
+      },
+      {
+        "name": "teacher",
+        "description": "Enseignant : gere les cours, accepte les reponses"
+      },
+      {
+        "name": "admin",
+        "description": "Administrateur : supprime, consulte toutes les notifications"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "unilearn-gateway",
+      "name": "API Gateway UniLearn",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "unilearn-gateway-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "rootUrl": "http://localhost:8080",
+      "baseUrl": "/",
+      "adminUrl": "http://localhost:8080",
+      "redirectUris": [
+        "http://localhost:8080/*",
+        "http://localhost:4200/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "+"
+      }
+    },
+    {
+      "clientId": "unilearn-frontend",
+      "name": "Frontend UniLearn",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:4200",
+      "redirectUris": [
+        "http://localhost:4200/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "student1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "student1@unilearn.tn",
+      "firstName": "Sami",
+      "lastName": "Etudiant",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "student1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-unilearn",
+        "student"
+      ]
+    },
+    {
+      "username": "student2",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "student2@unilearn.tn",
+      "firstName": "Salma",
+      "lastName": "Etudiante",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "student2",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-unilearn",
+        "student"
+      ]
+    },
+    {
+      "username": "teacher1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "teacher1@unilearn.tn",
+      "firstName": "Nawress",
+      "lastName": "Enseignante",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "teacher1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-unilearn",
+        "teacher"
+      ]
+    },
+    {
+      "username": "admin1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "admin1@unilearn.tn",
+      "firstName": "Akrem",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-unilearn",
+        "admin",
+        "teacher"
+      ]
+    },
+    {
+      "username": "service-account-unilearn-gateway",
+      "enabled": true,
+      "serviceAccountClientId": "unilearn-gateway",
+      "realmRoles": [
+        "default-roles-unilearn",
+        "student"
+      ]
+    }
+  ]
+}

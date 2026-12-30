@@ -11,7 +11,9 @@ import com.unilearn.ms4.forum.dto.ForumDtos.AnswerRequest;
 import com.unilearn.ms4.forum.dto.ForumDtos.QuestionRequest;
 import com.unilearn.ms4.forum.entity.Answer;
 import com.unilearn.ms4.forum.entity.Question;
+import com.unilearn.ms4.forum.security.CurrentUser;
 import com.unilearn.ms4.forum.service.ForumService;
+import com.unilearn.ms4.forum.exception.BadRequestException;
 
 import java.util.List;
 import java.util.Map;
@@ -43,7 +45,7 @@ public class QuestionController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Question create(@Valid @RequestBody QuestionRequest req) {
-        return service.createQuestion(req);
+        return service.createQuestion(req.withAuthorId(requireAuthor(req.authorId())));
     }
 
     /** GET /api/questions            -> toutes les questions
@@ -87,12 +89,21 @@ public class QuestionController {
     @PostMapping("/{id}/answers")
     @ResponseStatus(HttpStatus.CREATED)
     public Answer addAnswer(@PathVariable String id, @Valid @RequestBody AnswerRequest req) {
-        return service.addAnswer(id, req);
+        return service.addAnswer(id, req.withAuthorId(requireAuthor(req.authorId())));
     }
 
     @Operation(summary = "Lister les reponses d'une question")
     @GetMapping("/{id}/answers")
     public List<Answer> answers(@PathVariable String id) {
         return service.listAnswers(id);
+    }
+
+    /** Auteur = utilisateur du jeton Keycloak (le champ authorId du corps est ignore). */
+    static String requireAuthor(String fromBody) {
+        String author = CurrentUser.authorOr(fromBody);
+        if (author == null || author.isBlank()) {
+            throw new BadRequestException("authorId manquant");
+        }
+        return author;
     }
 }

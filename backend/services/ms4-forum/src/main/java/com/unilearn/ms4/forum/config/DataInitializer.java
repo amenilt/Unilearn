@@ -26,14 +26,14 @@ public class DataInitializer implements CommandLineRunner {
         if (repository.count() > 0) {
             return;
         }
-        var q1 = service.createQuestion(new QuestionRequest(1L, "student-1",
+        var q1 = service.createQuestion(new QuestionRequest(1L, "student1",
                 "Difference entre @Component et @Service ?",
                 "Dans Spring Boot, quand utiliser @Service plutot que @Component ?",
                 List.of("spring", "java")));
-        service.addAnswer(q1.getId(), new AnswerRequest("teacher-1",
+        service.addAnswer(q1.getId(), new AnswerRequest("teacher1",
                 "@Service est une specialisation de @Component pour la couche metier."));
 
-        service.createQuestion(new QuestionRequest(2L, "student-2",
+        service.createQuestion(new QuestionRequest(2L, "student2",
                 "Comment fonctionne Eureka ?",
                 "Comment un microservice retrouve-t-il un autre service ?",
                 List.of("eureka", "microservices")));

@@ -469,6 +469,145 @@ Dépendance `spring-boot-starter-amqp` et propriétés `spring.rabbitmq.*` (loca
 
 Via la Gateway : `http://localhost:8080/api/notifications/**` et `http://localhost:8080/api/forum/**` ; Swagger unifié : entrée **Notifications**.
 
+## Sécurité Keycloak (Chapitre 8 — Ateliers 1, 2 et Homework s9)
+
+Keycloak (port **8180**) fournit l'authentification OAuth2 / OpenID Connect. La Gateway **et** chaque microservice sont des **OAuth2 Resource Servers** : ils valident eux-mêmes le JWT (signature, expiration, claim `iss`), la sécurité ne repose pas que sur la Gateway.
+
+```text
+ Postman / Front ──(1) login──▶ Keycloak :8180 ──(2) JWT──▶ Postman / Front
+        │
+        └─(3) Authorization: Bearer <JWT>──▶ Gateway :8080 (valide le JWT, 401 sinon)
+                                               │ (4) même en-tête
+                                               ▼
+                          MS4 Forum (revalide + rôles) ──Feign + jeton──▶ notification-service
+                                               └──RabbitMQ (en-tête Authorization)──┘
+```
+
+### Realm `unilearn` (`infra/keycloak/unilearn-realm.json`)
+
+Importé automatiquement au démarrage du conteneur (`--import-realm`).
+
+| Élément | Valeur |
+|---|---|
+| Rôles du realm | `student`, `teacher`, `admin` |
+| Client `unilearn-gateway` | confidentiel, secret `unilearn-gateway-secret`, Standard flow + Direct access grants + Service accounts (client credentials, Atelier 1) |
+| Client `unilearn-frontend` | public (PKCE), Direct access grants, redirect `http://localhost:4200/*` |
+| Utilisateurs (mot de passe = nom) | `student1`, `student2` (student), `teacher1` (teacher), `admin1` (admin + teacher) |
+| Durée du jeton | 30 min |
+
+Obtenir un jeton :
+
+```powershell
+curl -X POST http://localhost:8180/realms/unilearn/protocol/openid-connect/token `
+  -d grant_type=password -d client_id=unilearn-frontend -d username=student1 -d password=student1
+```
+
+### Configuration des microservices
+
+- `pom.xml` : `spring-boot-starter-oauth2-resource-server` (Gateway, MS4, notification-service).
+- `application.yml` :
+
+```yaml
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/unilearn}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/unilearn/protocol/openid-connect/certs}
+```
+
+- Classes : `SecurityConfig` (Gateway : `@EnableWebFluxSecurity` ; MS : `SecurityFilterChain` + `@EnableMethodSecurity`) et `KeycloakRoleConverter`.
+
+**Conversion des rôles** : `realm_access.roles = ["student"]` devient `ROLE_STUDENT` (rôles techniques `offline_access` et `default-roles-*` ignorés). Le nom de l'utilisateur est `preferred_username`. L'auteur d'une question ou d'une réponse et le votant sont pris dans le jeton, le champ `authorId` du corps est ignoré.
+
+**Claim `iss`** : Keycloak tourne avec `KC_HOSTNAME=http://localhost:8180`. Le claim `iss` vaut donc toujours `http://localhost:8180/realms/unilearn`, que le jeton soit demandé par Postman, le navigateur ou un conteneur. Dans Docker, `issuer-uri` garde cette valeur (contrôle de `iss`) et `jwk-set-uri` pointe vers `http://keycloak:8080/...` (clés lues dans le réseau Docker). Un jeton dont `iss` ne correspond pas est refusé : `401 — The iss claim is not valid`.
+
+**Propagation du jeton** :
+
+- Synchrone (Feign) : `FeignTokenRelayConfig` ajoute `Authorization: Bearer <jeton de l'utilisateur>` à chaque appel vers notification-service. Le `SecurityContext` est recopié dans le thread du Circuit Breaker.
+- Asynchrone (RabbitMQ) : `ForumEventProducer` met le jeton dans l'en-tête AMQP `Authorization`. `ForumEventConsumer` le vérifie avec le même `JwtDecoder` qu'une requête HTTP et enregistre qui a déclenché la notification (`triggeredBy`). Un message sans jeton valide est rejeté sans remise en file.
+
+### Droits
+
+| Requête (via Gateway :8080) | student | teacher | admin | sans jeton |
+|---|---|---|---|---|
+| `GET /api/questions` | 200 | 200 | 200 | 401 |
+| `POST /api/questions`, `POST .../answers`, `POST /api/answers/{id}/vote` | 201/200 | 201/200 | 201/200 | 401 |
+| `PATCH /api/answers/{id}/accept` | **403** | 200 | 200 | 401 |
+| `DELETE /api/questions/{id}` | **403** | **403** | 204 | 401 |
+| `GET /api/notifications/user/{moi}` | 200 | 200 | 200 | 401 |
+| `GET /api/notifications/user/{autre}` | **403** | 200 | 200 | 401 |
+| `GET /api/notifications` (toutes) | **403** | **403** | 200 | 401 |
+| Swagger, `/actuator/**`, `/eureka/**`, `/api/questions/hello` | public | public | public | public |
+
+Swagger (MS4, notification et Swagger unifié) : bouton **Authorize**, coller l'`access_token`.
+
+Collection Postman : `docs/postman/UniLearn-Keycloak.postman_collection.json` (jetons des 4 utilisateurs + 12 tests de droits, à lancer avec le Runner) : **17/17 assertions OK**.
+
+### Tests réalisés (Keycloak 26.0.7 réel)
+
+| # | Scénario | Résultat |
+|---|---|---|
+| 1 | Sans jeton / jeton invalide via la Gateway | 401 |
+| 2 | Sans jeton directement sur MS4 (8084) | 401 (défense en profondeur) |
+| 3 | `student1` pose une question | 201, `authorId = student1` (lu dans le jeton) |
+| 4 | Message RabbitMQ | `Emise par : student1 [ROLE_STUDENT]` dans la console de notification-service |
+| 5 | notification-service arrêté puis redémarré | message en attente (Ready 1) puis consommé avec l'identité `student1` |
+| 6 | Message sans jeton | rejeté : `aucun jeton dans l'en-tete Authorization` |
+| 7 | `teacher1` répond | appel Feign avec le jeton de `teacher1` (`triggeredBy = teacher1`) |
+| 8 | `student1` accepte / supprime | 403 / 403 |
+| 9 | `student2` lit les notifications de `student1` | 403 |
+| 10 | `admin1` liste toutes les notifications / supprime | 200 / 204 |
+| 11 | Jeton avec un `iss` différent de celui attendu | 401 `The iss claim is not valid` |
+
+## Docker (Chapitre 8 Dockerisation — Ateliers 8, 9 et Homework s8)
+
+### Images
+
+Un `Dockerfile` par module (`backend/platform/*/Dockerfile`, `backend/services/*/Dockerfile`), sur le modèle de l'Atelier 8 : `eclipse-temurin:17-jre` + le jar construit par Maven + `curl` pour le healthcheck. Le dossier `/app/logs` est un volume.
+
+### docker-compose.yml (racine)
+
+| Conteneur | Image | Port | Volume | Démarre après |
+|---|---|---|---|---|
+| `mysql-ms1` | mysql:8.0 | 3306 | `mysql-ms1-data` | — |
+| `mongo-ms4` | mongo:7 | 27017 | `mongo-ms4-data` | — |
+| `postgres-notification` | postgres:16-alpine | — | `postgres-notification-data` | — |
+| `rabbitmq` | rabbitmq:3.13-management | 5672, 15672 | `rabbitmq-data` | — |
+| `keycloak` | quay.io/keycloak/keycloak:26.0 | 8180 | `keycloak-data` + realm importé | — |
+| `config-server` | unilearn-config-server | 8888 | `config-server-logs` (+ `infra/config`) | — |
+| `eureka-1`, `eureka-2` | unilearn-eureka-server (peers) | 8761, 8762 | `eureka-*-logs` | config-server |
+| `notification-service` | unilearn-notification-service (profil `docker` = PostgreSQL) | 8095 | `notification-logs` | postgres, rabbitmq, keycloak, eureka |
+| `ms1-courses` | unilearn-ms1-courses | 8081 | `ms1-logs` | mysql, keycloak, eureka |
+| `ms4-forum-1`, `ms4-forum-2` | unilearn-ms4-forum (2 instances) | 8084, 8094 | `ms4-forum-logs` | mongo, rabbitmq, keycloak, notification-service |
+| `gateway` | unilearn-gateway | 8080 | `gateway-logs` | keycloak, eureka, ms4, ms1 |
+
+- **Un seul réseau** `unilearn-net`. Les conteneurs se joignent par leur nom (`rabbitmq`, `keycloak`, `eureka-1`…).
+- **Ordre de lancement** : `depends_on` + `condition: service_healthy` (healthchecks MySQL, MongoDB, PostgreSQL, RabbitMQ, Keycloak et `/actuator/health` des services Spring).
+- **Communication** : synchrone (Feign MS4 → notification-service), asynchrone (RabbitMQ `forumQueue`), et tout passe par la Gateway.
+- **Load balancing** : 2 serveurs Eureka et 2 instances de MS4 (Random sur la Gateway : `GET /api/questions/hello` alterne 8084 / 8094).
+
+### Lancer
+
+```powershell
+copy .env.example .env          # puis mettre les mots de passe
+docker\docker-up.cmd            # = mvn -DskipTests package + docker compose up -d --build
+docker compose ps
+```
+
+URLs : Gateway http://localhost:8080/swagger-ui.html, Eureka http://localhost:8761 et http://localhost:8762, Keycloak http://localhost:8180, RabbitMQ http://localhost:15672.
+
+### DockerHub
+
+```powershell
+docker\docker-push.cmd          # demande le compte DockerHub, docker login, build, push
+```
+
+Les images sont nommées `<DOCKERHUB_USER>/unilearn-<service>:1.0` (variable `DOCKERHUB_USER` dans `.env`).
+
+> Sans Docker, tout se lance aussi en local (IntelliJ). notification-service utilise alors H2 en mémoire, et Keycloak peut être démarré avec `bin\kc.bat start-dev --http-port=8180 --import-realm --hostname=http://localhost:8180` (copier `infra/keycloak/unilearn-realm.json` dans `data/import`).
+
 ## Tests
 
 Exécutez tous les modules :
@@ -501,7 +640,8 @@ Les tests H2 vérifient les migrations Flyway et Hibernate. Le test Testcontaine
 - [x] Eureka Server
 - [x] API Gateway
 - [x] MS1 Cours, modèles JPA, migrations Flyway et tests
-- [ ] Keycloak
+- [x] Keycloak (Gateway, MS4, notification-service : JWT, rôles, propagation du jeton)
+- [x] Docker (Dockerfile par service, docker-compose complet, DockerHub)
 - [x] RabbitMQ (MS4 Forum → notification-service)
 - [ ] MS2 Quiz
 - [ ] MS3 Réclamations

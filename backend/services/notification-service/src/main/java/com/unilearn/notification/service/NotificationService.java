@@ -22,15 +22,19 @@ public class NotificationService {
     }
 
     /** Notification recue en synchrone depuis MS4 (OpenFeign). */
-    public Notification create(NotificationRequest req) {
-        return repository.save(new Notification(req.recipientId(), req.type(), NotificationChannel.FEIGN,
-                req.message(), req.questionId()));
+    public Notification create(NotificationRequest req, String triggeredBy) {
+        Notification n = new Notification(req.recipientId(), req.type(), NotificationChannel.FEIGN,
+                req.message(), req.questionId());
+        n.setTriggeredBy(triggeredBy);
+        return repository.save(n);
     }
 
     /** Notification recue en asynchrone depuis la queue forumQueue (RabbitMQ). */
-    public Notification saveBroadcast(String message) {
-        return repository.save(new Notification(Notification.ALL_USERS, NotificationType.NEW_QUESTION,
-                NotificationChannel.RABBITMQ, message, null));
+    public Notification saveBroadcast(String message, String triggeredBy) {
+        Notification n = new Notification(Notification.ALL_USERS, NotificationType.NEW_QUESTION,
+                NotificationChannel.RABBITMQ, message, null);
+        n.setTriggeredBy(triggeredBy);
+        return repository.save(n);
     }
 
     @Transactional(readOnly = true)

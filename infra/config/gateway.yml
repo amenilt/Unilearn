@@ -3,10 +3,26 @@ server:
   port: ${SERVER_PORT:8080}
 
 spring:
+  # ===== Chapitre 8 (Atelier 1) : validation des JWT Keycloak =====
+  # issuer-uri = valeur attendue du claim "iss" ; jwk-set-uri = cles publiques du realm
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/unilearn}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/unilearn/protocol/openid-connect/certs}
   cloud:
     gateway:
       server:
         webflux:
+          # CORS pour le frontend (Angular, port 4200) : il n'appelle que la Gateway
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowed-origins: ${FRONTEND_URL:http://localhost:4200}
+                allowed-methods: "*"
+                allowed-headers: "*"
+                allow-credentials: true
           discovery:
             locator:
               enabled: true
