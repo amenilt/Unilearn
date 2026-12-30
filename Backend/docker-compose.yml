@@ -155,6 +155,79 @@ services:
       <<: *spring-health
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8082"]
 
+  # ---------------------------------------------------------------- EQUIPE : places reservees
+  # Services des coequipiers, dans le profil "equipe" (voir Documentation/Integration/GUIDE-INTEGRATION.md).
+  #   docker compose up -d                     -> plateforme + MS1/MS3/MS5 (marche deja)
+  #   docker compose --profile equipe up -d    -> + MS2 Quiz et MS4 Forum
+  # Quand tout le monde a fusionne sa partie, on supprime les lignes "profiles" : un seul "up" lance tout.
+  postgres-quiz:                 # base de MS2 Quiz (Ameni)
+    profiles: [equipe]
+    image: postgres:16-alpine
+    container_name: unilearn-postgres-quiz
+    environment: { POSTGRES_DB: quiz_db, POSTGRES_USER: quiz_user, POSTGRES_PASSWORD: quiz_dev_password }
+    volumes: [postgres-quiz-data:/var/lib/postgresql/data]
+    networks: [unilearn-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quiz_user -d quiz_db"]
+      interval: 5s
+      retries: 20
+
+  ms2-quiz:                      # MS2 Quiz (Ameni) - dossier Backend/quiz-service, nom Eureka quiz-service
+    profiles: [equipe]
+    build: ./quiz-service
+    image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-quiz:1.0
+    container_name: unilearn-ms2-quiz
+    ports: ["8086:8086"]          # 8082 est deja pris par MS-ETUDIANTS sur la machine
+    environment:
+      SERVER_PORT: "8086"
+      QUIZ_DB_URL: jdbc:postgresql://postgres-quiz:5432/quiz_db
+      QUIZ_DB_USERNAME: quiz_user
+      QUIZ_DB_PASSWORD: quiz_dev_password
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms2-quiz"}}}'
+      LOGGING_FILE_NAME: /app/logs/ms2-quiz.log
+    volumes: [ms2-quiz-logs:/app/logs]
+    networks: [unilearn-net]
+    depends_on:
+      postgres-quiz: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      <<: *spring-health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8086"]
+
+  mongo-forum:                   # base de MS4 Forum (Akrem)
+    profiles: [equipe]
+    image: mongo:7
+    container_name: unilearn-mongo-forum
+    volumes: [mongo-forum-data:/data/db]
+    networks: [unilearn-net]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      retries: 20
+
+  ms4-forum:                     # MS4 Forum (Akrem) - dossier Backend/services/ms4-forum, nom Eureka ms4-forum
+    profiles: [equipe]
+    build: ./services/ms4-forum
+    image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-forum:1.0
+    container_name: unilearn-ms4-forum
+    ports: ["8084:8084"]
+    environment:
+      SERVER_PORT: "8084"
+      MS4_MONGO_URI: mongodb://mongo-forum:27017/unilearn_forum
+      SPRING_CLOUD_CONFIG_ENABLED: "false"   # pas de Config Server dans ce compose
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms4-forum"}}}'
+      LOGGING_FILE_NAME: /app/logs/ms4-forum.log
+    volumes: [ms4-forum-logs:/app/logs]
+    networks: [unilearn-net]
+    depends_on:
+      mongo-forum: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      <<: *spring-health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8084"]
+
   # ---------------------------------------------------------------- MS3 Reclamations (Mohamed)
   ms3:
     build: ./reclamation-service
@@ -296,5 +369,9 @@ volumes:
   ms5-logs:
   gateway-logs:
   front-logs:
+  postgres-quiz-data:
+  ms2-quiz-logs:
+  mongo-forum-data:
+  ms4-forum-logs:
   prometheus-data:
   grafana-data:
