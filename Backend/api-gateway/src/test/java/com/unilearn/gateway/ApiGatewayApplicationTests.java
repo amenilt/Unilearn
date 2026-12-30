@@ -7,6 +7,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
+import org.springframework.boot.test.mock.mockito.MockBean;
+
+import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 
@@ -33,6 +37,18 @@ class ApiGatewayApplicationTests {
     @Autowired
     private CircuitBreakerRegistry circuitBreakerRegistry;
 
+    // pas de Keycloak pendant les tests : les jetons sont simules avec mockJwt()
+    @MockBean
+    private ReactiveJwtDecoder jwtDecoder;
+
+    @Test
+    void requestWithoutTokenIsRejectedWith401() {
+        webTestClient.get()
+                .uri("/api/quizzes")
+                .exchange()
+                .expectStatus().isUnauthorized();
+    }
+
     @Test
     void configuresDocumentedRoutesAndOpensQuizCircuitAfterRepeatedFailures() {
         List<String> routeIds = routeLocator.getRoutes()
@@ -49,7 +65,7 @@ class ApiGatewayApplicationTests {
         );
 
         for (int attempt = 0; attempt < 3; attempt++) {
-            webTestClient.get()
+            webTestClient.mutateWith(mockJwt()).get()
                     .uri("/api/quizzes")
                     .exchange()
                     .expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
@@ -61,7 +77,7 @@ class ApiGatewayApplicationTests {
         assertThat(circuitBreakerRegistry.circuitBreaker("quizService").getState())
                 .isEqualTo(CircuitBreaker.State.OPEN);
 
-        webTestClient.get()
+        webTestClient.mutateWith(mockJwt()).get()
                 .uri("/api/quizzes")
                 .exchange()
                 .expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
