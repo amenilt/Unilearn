@@ -216,12 +216,15 @@ services:
       SERVER_PORT: "8084"
       MS4_MONGO_URI: mongodb://mongo-forum:27017/unilearn_forum
       SPRING_CLOUD_CONFIG_ENABLED: "false"   # pas de Config Server dans ce compose
+      SPRING_RABBITMQ_HOST: rabbitmq         # MS4 publie forum.answer.accepted -> MS5 (exchange unilearn.events)
+      SPRING_RABBITMQ_PORT: "5672"
       SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms4-forum"}}}'
       LOGGING_FILE_NAME: /app/logs/ms4-forum.log
     volumes: [ms4-forum-logs:/app/logs]
     networks: [unilearn-net]
     depends_on:
       mongo-forum: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
       eureka: { condition: service_healthy }
     restart: unless-stopped
     healthcheck:

@@ -103,6 +103,13 @@ Appels déjà en place vers vos services :
 | `claim.status.changed` | MS3 | MS5 | réclamation qui change de statut |
 | `claim.escalated` | MS3 | MS5 | réclamation urgente non traitée |
 | `duel.disputed` | MS5 | MS3 | duel contesté → réclamation créée |
+| `forum.answer.accepted` | MS4 | MS5 | réponse acceptée → +5 points et badge « Bon samaritain » pour son auteur |
+
+**Contrat de `forum.answer.accepted`** (JSON) : `{ "questionId", "answerId", "authorId", "acceptedBy", "courseId", "at" }`.
+`authorId` est l'auteur de la **réponse** (c'est lui qui gagne le badge). Le compose fournit déjà
+`SPRING_RABBITMQ_HOST=rabbitmq` à MS4. Côté MS4 : `spring-boot-starter-amqp`, un `TopicExchange("unilearn.events")`,
+un `Jackson2JsonMessageConverter`, puis `rabbitTemplate.convertAndSend("unilearn.events", "forum.answer.accepted", event)`
+dans la méthode qui accepte une réponse.
 
 Pour publier un nouvel événement (par exemple `quiz.submitted`), utilisez le même exchange, avec une
 routing key `<service>.<evenement>`, et prévenez l'équipe.
