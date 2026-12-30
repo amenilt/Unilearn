@@ -1,4 +1,5 @@
 # MS1 alone on your machine: MySQL from XAMPP, no Eureka, demo courses.
+# To register in Eureka, start the Eureka server first and run MS1 without this profile.
 #   mvn spring-boot:run "-Dspring-boot.run.profiles=local"
 eureka:
   client:

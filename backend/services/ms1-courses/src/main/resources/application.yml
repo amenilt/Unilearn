@@ -1,4 +1,4 @@
-# MS1 Courses. Every value can be overridden by an environment variable (see Backend/docker-compose.yml).
+# MS1 Courses. Every value can be overridden by an environment variable.
 server:
   port: ${SERVER_PORT:8081}
 
@@ -9,6 +9,8 @@ spring:
     url: jdbc:mysql://${MS1_DB_HOST:localhost}:${MS1_DB_PORT:3306}/${MS1_DB_NAME:unilearn_courses}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC
     username: ${MS1_DB_USER:root}
     password: ${MS1_DB_PASSWORD:}
+    hikari:
+      connection-timeout: 3000   # if MySQL is down, /actuator/health answers in seconds instead of 30 s
   jpa:
     open-in-view: false
     hibernate:
@@ -26,7 +28,9 @@ spring:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    healthcheck:
+      enabled: true   # sends the /actuator/health status to Eureka: DOWN if MySQL stops
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
@@ -35,13 +39,26 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus
+        include: health,info,metrics,loggers,prometheus
+  endpoint:
+    health:
+      show-details: always
+  info:
+    env:
+      enabled: true   # publishes the info.* properties below
   metrics:
     tags:
       application: ${spring.application.name}
     distribution:
       percentiles-histogram:
         "[http.server.requests]": true
+
+info:
+  app:
+    name: ${spring.application.name}
+    version: 1.0.0
+    description: Microservice de gestion des cours
+    team: UniLearn
 
 springdoc:
   swagger-ui:

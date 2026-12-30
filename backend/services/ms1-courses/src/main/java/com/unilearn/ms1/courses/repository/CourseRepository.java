@@ -29,4 +29,6 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     Optional<Course> findByIdAndTeacherId(Long id, String teacherId);
 
     boolean existsBySubjectId(Long subjectId);
+
+    long countByStatus(CourseStatus status);
 }
