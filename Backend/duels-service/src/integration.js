@@ -3,6 +3,7 @@
 //   Synchrone 2 : MS5 decide le vainqueur a partir des notes OFFICIELLES de MS2 Quiz (Spring)
 //   Asynchrone 1 : MS5 consomme claim.status.changed / claim.escalated publies par MS3 (RabbitMQ)
 //   Asynchrone 2 : MS5 publie duel.disputed quand un joueur conteste un duel -> MS3 cree une reclamation
+//   Asynchrone 3 : MS5 consomme forum.answer.accepted publie par MS4 Forum -> +5 points et badge "Bon samaritain"
 const { store, notify, addPoints, award } = require('./store');
 const { resolveService } = require('./eureka');
 const messaging = require('./messaging');
@@ -11,6 +12,7 @@ const messaging = require('./messaging');
 store.badges.push(
   { id: store.seq.badge++, code: 'VOIX_ENTENDUE', name: 'Voix entendue', description: 'Une reclamation acceptee par UniLearn' },
   { id: store.seq.badge++, code: 'FAIR_PLAY', name: 'Fair-play', description: 'Un litige contre soi rejete' },
+  { id: store.seq.badge++, code: 'BON_SAMARITAIN', name: 'Bon samaritain', description: 'Une reponse acceptee sur le forum (MS4)' },
 );
 
 /** Appel HTTP synchrone vers un service Spring trouve dans Eureka (503 si absent ou injoignable). */
@@ -138,6 +140,15 @@ function setup(app, eureka, findDuel, broadcast) {
 
   function handleClaimEvent(routingKey, e) {
     console.log(`[RabbitMQ] recu ${routingKey}`, e);
+    // ---------------- ASYNCHRONE 3 : MS4 Forum -> RabbitMQ -> MS5 ----------------
+    // Contrat : forum.answer.accepted { questionId, answerId, authorId, acceptedBy, courseId, at }
+    if (routingKey === 'forum.answer.accepted') {
+      if (!e.authorId) return;
+      addPoints(e.authorId, 5);
+      award(e.authorId, 'BON_SAMARITAIN');
+      notify(e.authorId, `Ta reponse #${e.answerId} a ete acceptee sur le forum par ${e.acceptedBy || 'l auteur'} : +5 points`);
+      return;
+    }
     if (routingKey === 'claim.escalated') {
       notify(e.studentId, `Votre reclamation #${e.claimId} est en attente depuis ${e.openSinceMinutes} min : elle passe en priorite URGENTE`);
       if (e.assignedTo) notify(e.assignedTo, `URGENT : la reclamation #${e.claimId} attend un traitement`);

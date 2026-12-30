@@ -2,6 +2,7 @@
 // Exchange partage par l'equipe : "unilearn.events" (type topic)
 //   MS5 publie  duel.disputed                         -> consomme par MS3 (Spring)
 //   MS5 consomme claim.status.changed, claim.escalated <- publies par MS3 (Spring)
+//   MS5 consomme forum.answer.accepted                 <- publie par MS4 Forum (Spring)
 const amqp = require('amqplib');
 
 const EXCHANGE = 'unilearn.events';
@@ -19,7 +20,8 @@ async function connect(onClaimEvent) {
     channel = await conn.createChannel();
     await channel.assertExchange(EXCHANGE, 'topic', { durable: true });
     await channel.assertQueue(QUEUE, { durable: true });
-    await channel.bindQueue(QUEUE, EXCHANGE, 'claim.#'); // tous les evenements des reclamations
+    await channel.bindQueue(QUEUE, EXCHANGE, 'claim.#'); // tous les evenements des reclamations (MS3)
+    await channel.bindQueue(QUEUE, EXCHANGE, 'forum.#'); // evenements du forum (MS4 Akrem), ex. forum.answer.accepted
     await channel.consume(QUEUE, (msg) => {
       if (!msg) return;
       try {

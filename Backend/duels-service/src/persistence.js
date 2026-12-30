@@ -20,7 +20,16 @@ async function init() {
       const saved = await collection.findOne({ _id: 'store' });
       if (saved) {
         const { _id, ...data } = saved;
+        const defaultBadges = store.badges.slice(); // badges definis dans le code (ex. un nouveau badge)
         Object.assign(store, data);
+        // un badge ajoute dans le code apres la derniere sauvegarde ne doit pas disparaitre
+        for (const b of defaultBadges) {
+          if (!store.badges.some((s) => s.code === b.code)) {
+            const id = Math.max(0, ...store.badges.map((s) => s.id)) + 1;
+            store.badges.push({ ...b, id });
+            store.seq.badge = Math.max(store.seq.badge || 0, id + 1);
+          }
+        }
         console.log(`[MongoDB] etat recharge : ${store.duels.length} duel(s), ${store.notifications.length} notification(s)`);
       } else {
         await save();
