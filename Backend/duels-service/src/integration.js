@@ -132,6 +132,11 @@ function setup(app, eureka, findDuel, broadcast) {
 
   // ---------------- ASYNCHRONE 1 : MS3 -> RabbitMQ -> MS5 ----------------
   messaging.connect((routingKey, e) => {
+    handleClaimEvent(routingKey, e);
+    require('./persistence').save(); // les messages recus modifient aussi les donnees -> MongoDB
+  });
+
+  function handleClaimEvent(routingKey, e) {
     console.log(`[RabbitMQ] recu ${routingKey}`, e);
     if (routingKey === 'claim.escalated') {
       notify(e.studentId, `Votre reclamation #${e.claimId} est en attente depuis ${e.openSinceMinutes} min : elle passe en priorite URGENTE`);
@@ -158,7 +163,7 @@ function setup(app, eureka, findDuel, broadcast) {
         notify(e.targetUserId, `Le litige sur le duel #${d.id} a ete rejete : resultat confirme`);
       }
     }
-  });
+  }
 }
 
 module.exports = { setup };

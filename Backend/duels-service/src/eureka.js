@@ -7,7 +7,7 @@ function createEurekaClient({ appName, host, port, eurekaUrls }) {
       app: appName,
       instanceId: `${host}:${appName.toLowerCase()}:${port}`,
       hostName: host,
-      ipAddr: '127.0.0.1',
+      ipAddr: process.env.IP_ADDR || '127.0.0.1', // dans Docker : nom du conteneur
       port: { $: port, '@enabled': true },
       vipAddress: appName.toLowerCase(),
       homePageUrl: `http://${host}:${port}/`,
@@ -34,7 +34,7 @@ function resolveService(client, appId) {
   if (instances.length === 0) return null;
   const inst = instances[Math.floor(Math.random() * instances.length)];
   const port = typeof inst.port === 'object' ? inst.port.$ : inst.port;
-  return `http://${inst.ipAddr || inst.hostName}:${port}`;
+  return `http://${inst.hostName || inst.ipAddr}:${port}`; // hostName = nom du conteneur dans Docker
 }
 
 module.exports = { createEurekaClient, resolveService };

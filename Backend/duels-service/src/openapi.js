@@ -15,6 +15,8 @@ module.exports = {
   },
   // URL relative : depuis le portail de la Gateway, "Try it out" passe par la Gateway
   servers: [{ url: '/', description: 'Serveur courant (Gateway ou instance)' }],
+  // via la Gateway, chaque appel exige le jeton JWT de Keycloak (bouton Authorize)
+  security: [{ bearerAuth: [] }],
   tags: [{ name: 'Duels' }, { name: 'Badges' }, { name: 'Classement et notifications' }],
   paths: {
     '/api/duels/hello': { get: { tags: ['Duels'], summary: "Port de l'instance qui repond", responses: { 200: ok('Instance') } } },
@@ -60,6 +62,7 @@ module.exports = {
     },
   },
   components: {
+    securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'Jeton Keycloak (realm unilearn)' } },
     schemas: {
       Error: { type: 'object', properties: { message: { type: 'string' } } },
       DuelRequest: {
