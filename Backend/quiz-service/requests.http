@@ -2,6 +2,24 @@
 @quizId = 1
 @tempQuizId = 3
 @missingQuizId = 99999
+@keycloakUrl = http://localhost:8180
+@gatewayUrl = http://localhost:8080
+
+### =====================================================================
+### SECURITE KEYCLOAK - les jetons sont demandes AUTOMATIQUEMENT a Keycloak
+### 1) En haut de ce fichier, "Run with:" -> choisir l'environnement "dev"
+### 2) Les jetons viennent de http-client.env.json (OAuth2, grant "password", realm unilearn) :
+###    {{$auth.token("etu")}} = etu-001 (STUDENT)   {{$auth.token("etu2")}} = etu-002 (STUDENT)
+###    {{$auth.token("prof")}} = prof-001 (TEACHER) {{$auth.token("admin")}} = admin (ADMIN)
+###    IntelliJ les obtient au premier usage et les renouvelle tout seul.
+### =====================================================================
+
+### Voir un jeton brut (copier access_token dans https://jwt.io : iss, preferred_username, realm_access.roles)
+POST {{keycloakUrl}}/realms/unilearn/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id=unilearn-client&username=etu-001&password=password
+
 
 ### Actuator et informations d'instance
 GET {{baseUrl}}/actuator/health
@@ -26,14 +44,18 @@ GET {{baseUrl}}/api/quizzes/instance-info
 
 ### Liste et filtre par cours
 GET {{baseUrl}}/api/quizzes
+Authorization: Bearer {{$auth.token("etu")}}
 ###
 GET {{baseUrl}}/api/quizzes?courseId=1
+Authorization: Bearer {{$auth.token("etu")}}
 
 ### Lire le quiz 1 (aucun champ correct ne doit apparaître)
 GET {{baseUrl}}/api/quizzes/{{quizId}}
+Authorization: Bearer {{$auth.token("etu")}}
 
 ### Soumettre la tentative : 200 avec le score
 POST {{baseUrl}}/api/quizzes/{{quizId}}/submit
+Authorization: Bearer {{$auth.token("etu")}}
 Content-Type: application/json
 
 {
@@ -45,6 +67,7 @@ Content-Type: application/json
 
 ### Rejouer le même étudiant : 409 Conflict
 POST {{baseUrl}}/api/quizzes/{{quizId}}/submit
+Authorization: Bearer {{$auth.token("etu")}}
 Content-Type: application/json
 
 {
@@ -56,9 +79,11 @@ Content-Type: application/json
 
 ### Résultats
 GET {{baseUrl}}/api/quizzes/{{quizId}}/results
+Authorization: Bearer {{$auth.token("prof")}}
 
 ### Créer un quiz : 201 (noter l'id renvoyé, mettre @tempQuizId à cette valeur)
 POST {{baseUrl}}/api/quizzes
+Authorization: Bearer {{$auth.token("prof")}}
 Content-Type: application/json
 
 {
@@ -81,15 +106,18 @@ Content-Type: application/json
 
 ### 400 : requête invalide
 POST {{baseUrl}}/api/quizzes
+Authorization: Bearer {{$auth.token("prof")}}
 Content-Type: application/json
 
 { "courseId": null, "title": "", "duration": 0, "questions": [] }
 
 ### 404 : quiz absent
 GET {{baseUrl}}/api/quizzes/{{missingQuizId}}
+Authorization: Bearer {{$auth.token("etu")}}
 
 ### Modifier le quiz créé (PUT remplace les questions)
 PUT {{baseUrl}}/api/quizzes/{{tempQuizId}}
+Authorization: Bearer {{$auth.token("prof")}}
 Content-Type: application/json
 
 {
@@ -110,6 +138,7 @@ Content-Type: application/json
 
 ### Ajouter une question au quiz créé
 POST {{baseUrl}}/api/quizzes/{{tempQuizId}}/questions
+Authorization: Bearer {{$auth.token("prof")}}
 Content-Type: application/json
 
 {
@@ -123,6 +152,7 @@ Content-Type: application/json
 
 ### DELETE du quiz créé (à lancer en dernier) : 204
 DELETE {{baseUrl}}/api/quizzes/{{tempQuizId}}
+Authorization: Bearer {{$auth.token("admin")}}
 
 ### =====================================================================
 ### HOMEWORK - communication synchrone et asynchrone
@@ -131,6 +161,7 @@ DELETE {{baseUrl}}/api/quizzes/{{tempQuizId}}
 
 ### F1 - creer un quiz sur un cours PUBLISHED (MS1) : 201
 POST {{baseUrl}}/api/quizzes
+Authorization: Bearer {{$auth.token("prof")}}
 Content-Type: application/json
 
 {
@@ -145,6 +176,7 @@ Content-Type: application/json
 
 ### F1 - cours 3 en DRAFT : 409 (remplacer 3 par 4 -> ARCHIVED : 409, par 99 -> 404)
 POST {{baseUrl}}/api/quizzes
+Authorization: Bearer {{$auth.token("prof")}}
 Content-Type: application/json
 
 {
@@ -159,64 +191,136 @@ Content-Type: application/json
 
 ### F2 - quiz de mes cours (MS1 /api/enrollments/me) : cours 1 et 2, quiz 2 deja passe
 GET {{baseUrl}}/api/quizzes/my-courses
+Authorization: Bearer {{$auth.token("etu")}}
 
 ### Retrouver l'id de la tentative de etu-001 sur le quiz 2
 GET {{baseUrl}}/api/quizzes/2/results
+Authorization: Bearer {{$auth.token("prof")}}
 
 ### F3 - contester la note (MS1 + MS3) : 201 avec claimId (remplacer 5 par l'id lu ci-dessus)
 POST {{baseUrl}}/api/attempts/5/disputes
+Authorization: Bearer {{$auth.token("etu")}}
 Content-Type: application/json
 
 { "studentId": "etu-001", "reason": "La question 2 accepte aussi build.gradle comme reponse." }
 
 ### F3 - deuxieme contestation de la meme tentative : 409
 POST {{baseUrl}}/api/attempts/5/disputes
+Authorization: Bearer {{$auth.token("etu")}}
 Content-Type: application/json
 
 { "studentId": "etu-001", "reason": "Je conteste encore une fois cette note." }
 
 ### F3 - un autre etudiant : 403
 POST {{baseUrl}}/api/attempts/1/disputes
+Authorization: Bearer {{$auth.token("etu")}}
 Content-Type: application/json
 
 { "studentId": "etu-001", "reason": "Ce n'est pas ma tentative mais je conteste." }
 
 ### F3 - mes contestations (statut OPEN, ACCEPTED ou REJECTED)
 GET {{baseUrl}}/api/disputes?studentId=etu-001
+Authorization: Bearer {{$auth.token("etu")}}
 
 ### F4 - rapport enseignant (MS1 + MS3 + MS4) : 25 % de reussite, 3 alertes
 GET {{baseUrl}}/api/quizzes/1/report
+Authorization: Bearer {{$auth.token("prof")}}
 
 ### F5 - passer le quiz 1 -> quiz.completed publie (voir la file demo.quiz-completed sur http://localhost:15672)
 POST {{baseUrl}}/api/quizzes/1/submit
+Authorization: Bearer {{$auth.token("etu")}}
 Content-Type: application/json
 
 { "studentId": "etu-001", "answers": [ { "questionId": 1, "optionId": 1 } ] }
 
 ### F6 - MS1 archive le cours 1 (message publie sur RabbitMQ) -> les quiz du cours 1 sont fermes
 POST {{baseUrl}}/demo-stubs/events/course-archived/1
+Authorization: Bearer {{$auth.token("prof")}}
 
 ### F6 - verification : soumettre le quiz 1 avec un autre etudiant -> 409 "quiz ferme"
 POST {{baseUrl}}/api/quizzes/1/submit
+Authorization: Bearer {{$auth.token("etu")}}
 Content-Type: application/json
 
 { "studentId": "etu-050", "answers": [] }
 
 ### F7 - MS3 accepte la contestation (remplacer 101 par le claimId renvoye par F3)
 POST {{baseUrl}}/demo-stubs/events/claim-resolved/101?status=RESOLVED
+Authorization: Bearer {{$auth.token("prof")}}
 
 ### F7 - verification : la contestation est ACCEPTED et la tentative a disparu
 GET {{baseUrl}}/api/disputes?studentId=etu-001
+Authorization: Bearer {{$auth.token("etu")}}
 
 ### F7 - etu-001 peut repasser le quiz 2 : 200
 POST {{baseUrl}}/api/quizzes/2/submit
+Authorization: Bearer {{$auth.token("etu")}}
 Content-Type: application/json
 
 { "studentId": "etu-001", "answers": [ { "questionId": 4, "optionId": 13 } ] }
 
 ### MS5 - corrige du quiz (appel interne, AVEC correct) : 200 en direct sur MS2
 GET {{baseUrl}}/api/quizzes/2/questions
+Authorization: Bearer {{$auth.token("etu")}}
 
 ### MS5 - le meme chemin via la gateway : 403
 GET http://localhost:8080/api/quizzes/2/questions
+Authorization: Bearer {{$auth.token("etu")}}
+
+### =====================================================================
+### SECURITE - tester les droits (resultats attendus)
+### =====================================================================
+
+### S-1 sans jeton, directement sur MS2 : 401
+GET {{baseUrl}}/api/quizzes
+
+### S-2 sans jeton, via la gateway : 401
+GET {{gatewayUrl}}/api/quizzes
+
+### S-3 jeton invalide : 401
+GET {{baseUrl}}/api/quizzes
+Authorization: Bearer abc.def.ghi
+
+### S-4 ETUDIANT : lecture -> 200 (via la gateway, le jeton est transmis a MS2)
+GET {{gatewayUrl}}/api/quizzes
+Authorization: Bearer {{$auth.token("etu")}}
+
+### S-5 ETUDIANT : creer un quiz -> 403
+POST {{baseUrl}}/api/quizzes
+Authorization: Bearer {{$auth.token("etu")}}
+Content-Type: application/json
+
+{ "courseId": 1, "title": "Interdit", "duration": 5,
+  "questions": [ { "text": "Q ?", "points": 1, "options": [ { "text": "A", "correct": true }, { "text": "B", "correct": false } ] } ] }
+
+### S-6 ETUDIANT : rapport enseignant -> 403
+GET {{baseUrl}}/api/quizzes/1/report
+Authorization: Bearer {{$auth.token("etu")}}
+
+### S-7 ENSEIGNANT : supprimer -> 403 (DELETE = ADMIN seulement)
+DELETE {{baseUrl}}/api/quizzes/{{tempQuizId}}
+Authorization: Bearer {{$auth.token("prof")}}
+
+### S-8 ADMIN : supprimer -> 204
+DELETE {{baseUrl}}/api/quizzes/{{tempQuizId}}
+Authorization: Bearer {{$auth.token("admin")}}
+
+### S-9 Propagation SYNCHRONE (Feign) : F2 avec le jeton etudiant -> MS2 relaie le jeton a MS1
+### (console MS2 : "---> GET http://ms1-courses/api/enrollments/me" ; sans jeton -> 401 avant meme l'appel)
+GET {{baseUrl}}/api/quizzes/my-courses
+Authorization: Bearer {{$auth.token("etu")}}
+
+### S-10 Propagation ASYNCHRONE (RabbitMQ) : etu-002 passe le quiz 2 avec son jeton
+### -> quiz.completed porte l'en-tete Authorization (RabbitMQ > Queues > demo.quiz-completed > Get messages > headers)
+### -> console MS5 : "quiz.completed recu (jeton de etu-002)"
+POST {{baseUrl}}/api/quizzes/2/submit
+Authorization: Bearer {{$auth.token("etu2")}}
+Content-Type: application/json
+
+{ "studentId": "etu-002", "answers": [ { "questionId": 4, "optionId": 13 } ] }
+
+### S-11 Propagation ASYNCHRONE dans l'autre sens : evenement publie avec le jeton de prof-001
+### -> console MS2 : "[RabbitMQ] message claim.resolved traite pour le compte de prof-001 [ROLE_TEACHER]"
+POST {{baseUrl}}/demo-stubs/events/claim-resolved/999?status=REJECTED
+Authorization: Bearer {{$auth.token("prof")}}
 

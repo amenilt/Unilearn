@@ -1,6 +1,6 @@
 # UniLearn — MS2 Quiz
 
-Microservice REST de création et de passage des quiz, propriétaire de sa base de données. Le compte Keycloak sera intégré plus tard : les tentatives conservent uniquement `studentId` et les quiz `courseId`.
+Microservice REST de création et de passage des quiz, propriétaire de sa base de données. Le service est sécurisé par Keycloak (voir [`../KEYCLOAK.md`](../KEYCLOAK.md)) : chaque requête doit porter un jeton du realm `unilearn`. Les tentatives conservent `studentId` et les quiz `courseId`.
 
 ## Stack technique
 
@@ -69,10 +69,10 @@ Les erreurs ont le format `{ "timestamp", "status", "error", "message", "path" }
 
 ## Lancement local
 
-Prérequis : JDK 25, Maven 3.9+ et (pour PostgreSQL) Docker Desktop. Depuis `Backend/quiz-service` :
+Prérequis : JDK 25, Maven 3.9+ et Docker Desktop. L'infrastructure (PostgreSQL, RabbitMQ, Keycloak) se lance depuis `Backend` :
 
 ```powershell
-docker compose up -d
+cd ..; docker compose up -d; cd quiz-service
 mvn clean test
 mvn spring-boot:run
 ```
@@ -232,14 +232,14 @@ MS5 appelle `GET /api/quizzes/{id}/questions` sur `MS2-QUIZ` pour lancer un duel
 | Service arrêté ou absent d'Eureka | 503 (sauf rapport : MS3/MS4 en mode dégradé) |
 | JSON illisible | 502 |
 
-MS1 exige un jeton Keycloak : `FeignConfig` recopie l'en-tête `Authorization` de la requête reçue sur chaque appel Feign.
+MS1 exige un jeton Keycloak : `FeignConfig` ajoute le jeton de l'utilisateur courant (SecurityContext) sur chaque appel Feign. Le jeton voyage aussi dans les messages RabbitMQ (`RabbitJwtPropagation`).
 
 ### Lancer et tester
 
-1. Démarrer PostgreSQL et RabbitMQ : `docker compose up -d` (interface RabbitMQ : http://localhost:15672, `guest` / `guest`).
+1. Démarrer PostgreSQL, RabbitMQ et Keycloak : `docker compose up -d` dans `Backend` (RabbitMQ : http://localhost:15672, `guest` / `guest` ; Keycloak : http://localhost:8180, `admin` / `admin`).
 2. Démarrer Eureka (`peer1`, `peer2`), puis MS2.
 
-**Sans les services des coéquipiers ni Keycloak — profil `demo`** :
+**Sans les services des coéquipiers — profil `demo`** (Keycloak reste obligatoire : lancer d'abord les 4 requêtes « jeton » de `requests.http`) :
 
 ```powershell
 mvn spring-boot:run "-Dspring-boot.run.profiles=h2,demo"

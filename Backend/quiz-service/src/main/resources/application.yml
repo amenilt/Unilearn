@@ -20,6 +20,15 @@ spring:
       simple:
         # un message illisible est rejete une fois (pas de boucle de relivraison infinie)
         default-requeue-rejected: false
+  # Securite Keycloak : le jeton doit venir du realm "unilearn" (claim iss) et etre signe par Keycloak.
+  # issuer-uri  : valeur attendue du claim iss (KC_HOSTNAME fixe dans docker-compose.yml)
+  # jwk-set-uri : ou lire les cles publiques (dans Docker : http://keycloak:8080/...)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/unilearn}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/unilearn/protocol/openid-connect/certs}
   cloud:
     openfeign:
       client:

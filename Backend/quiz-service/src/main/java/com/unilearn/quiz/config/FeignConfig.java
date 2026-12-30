@@ -5,8 +5,9 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 /**
  * Active les clients OpenFeign (MS1, MS3, MS4).
@@ -18,18 +19,16 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class FeignConfig {
 
     /**
-     * Relais du jeton : l'en-tete Authorization (Bearer Keycloak) recu par MS2 est recopie
-     * sur chaque appel Feign, pour que MS1 reconnaisse l'utilisateur et ses roles.
-     * Dans un listener RabbitMQ il n'y a pas de requete HTTP : rien n'est ajoute.
+     * Propagation du jeton dans les appels SYNCHRONES : le jeton Keycloak de l'utilisateur courant
+     * (lu dans le SecurityContext) part sur chaque appel Feign. Sans lui, MS1 / MS3 / MS4 repondraient 401.
+     * Fonctionne aussi dans un listener RabbitMQ : RabbitJwtPropagation y remet le jeton recu avec le message.
      */
     @Bean
-    public RequestInterceptor bearerTokenRelay() {
+    public RequestInterceptor bearerTokenInterceptor() {
         return template -> {
-            if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
-                String authorization = attributes.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
-                if (authorization != null && !authorization.isBlank()) {
-                    template.header(HttpHeaders.AUTHORIZATION, authorization);
-                }
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth instanceof JwtAuthenticationToken jwtAuth) {
+                template.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtAuth.getToken().getTokenValue());
             }
         };
     }
