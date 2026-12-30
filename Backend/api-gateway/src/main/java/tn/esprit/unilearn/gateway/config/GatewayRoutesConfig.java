@@ -40,8 +40,11 @@ public class GatewayRoutesConfig {
     public RouteLocator dynamicRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
                 .route("DUELS", r -> r.path("/api/duels/**", "/api/badges/**", "/api/leaderboard/**",
-                                "/api/notifications/**")
+                                "/api/notifications/**", "/api/players/**")
                         .uri("lb://ms5-duels"))
+                // fournisseurs utilises par MS3 et par le front
+                .route("COURS", r -> r.path("/api/courses/**").uri("lb://ms1-cours"))
+                .route("ETUDIANTS", r -> r.path("/api/students/**").uri("lb://ms-etudiants"))
                 // documentation OpenAPI de MS5, exposee sous /duels/v3/api-docs
                 .route("DUELS-DOCS", r -> r.path("/duels/v3/api-docs")
                         .filters(f -> f.rewritePath("/duels/(?<rest>.*)", "/${rest}"))

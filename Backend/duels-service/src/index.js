@@ -15,6 +15,10 @@ const EUREKA_URLS = (process.env.EUREKA_URLS || 'http://localhost:8761/eureka,ht
 
 const app = express();
 app.use(express.json());
+// Base de donnees MongoDB (Docker) : sauvegarde automatique apres chaque modification
+const persistence = require('./persistence');
+app.use(persistence.autoSave);
+persistence.init();
 const server = http.createServer(app);
 const eureka = createEurekaClient({ appName: APP_NAME, host: HOST, port: PORT, eurekaUrls: EUREKA_URLS });
 
