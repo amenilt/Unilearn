@@ -1,0 +1,73 @@
+spring:
+  application:
+    # nom Eureka MS2-QUIZ : celui qu'attend MS5 (duels-service) et la convention de l'equipe (ms1-courses, ms3-reclamations...)
+    name: ms2-quiz
+  datasource:
+    url: ${QUIZ_DB_URL:jdbc:postgresql://localhost:5432/quiz_db}
+    username: ${QUIZ_DB_USERNAME:quiz_user}
+    password: ${QUIZ_DB_PASSWORD:quiz_dev_password}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    open-in-view: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        # un message illisible est rejete une fois (pas de boucle de relivraison infinie)
+        default-requeue-rejected: false
+  # Securite Keycloak : le jeton doit venir du realm "unilearn" (claim iss) et etre signe par Keycloak.
+  # issuer-uri  : valeur attendue du claim iss (KC_HOSTNAME fixe dans docker-compose.yml)
+  # jwk-set-uri : ou lire les cles publiques (dans Docker : http://keycloak:8080/...)
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/unilearn}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/unilearn/protocol/openid-connect/certs}
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            # afficher chaque appel Feign dans la console (---> GET http://ms1-courses/...)
+            logger-level: basic
+            connect-timeout: 3000
+            read-timeout: 5000
+server:
+  port: ${SERVER_PORT:8082}
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://eureka1:8761/eureka/,http://eureka2:8762/eureka/}
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,env,beans,mappings,loggers,httpexchanges
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+info:
+  app:
+    name: ms2-quiz
+    description: MS2 Quiz - UniLearn
+    version: 1.0.0
+    owner: Ameni Ltaifi
+logging:
+  level:
+    org.springframework.web.servlet.DispatcherServlet: DEBUG
+    com.unilearn.quiz.feignClient: DEBUG
+    com.unilearn.quiz.messaging: INFO
