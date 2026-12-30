@@ -3,6 +3,9 @@
 //   consomme : quiz.completed (MS2)          -> file ms5-duels.quiz-completed
 //   consomme : forum.answer.accepted (MS4)   -> file ms5-duels.forum-answer-accepted
 //   publie   : duel.finished                 -> pour qui veut s'y abonner (ex. MS2, notifications)
+// Securite : le jeton Keycloak voyage dans l'en-tete AMQP "Authorization" (comme pour les services Spring) :
+//   - a la publication, MS5 y met le jeton de l'utilisateur qui a declenche l'evenement ;
+//   - a la reception, le handler recoit ce jeton (ctx.authorization) et sait pour qui il traite le message.
 const amqp = require('amqplib');
 const { onQuizCompleted, onAnswerAccepted } = require('./rewards');
 
@@ -61,10 +64,12 @@ function handleMessage(ch, msg, routingKey, handler, onEvent) {
     ch.nack(msg, false, false);
     return;
   }
+  const authorization = msg.properties?.headers?.Authorization;
+  const user = usernameOf(authorization);
   try {
-    const result = handler(event);
+    const result = handler(event, { authorization, user });
     ch.ack(msg);
-    console.log(`[RabbitMQ] ${routingKey} recu -> ${JSON.stringify(result)}`);
+    console.log(`[RabbitMQ] ${routingKey} recu ${user ? `(jeton de ${user})` : '(sans jeton)'} -> ${JSON.stringify(result)}`);
     onEvent(routingKey, { event, result });
   } catch (e) {
     console.warn(`[RabbitMQ] ${routingKey} rejete : ${e.message}`);
@@ -72,8 +77,27 @@ function handleMessage(ch, msg, routingKey, handler, onEvent) {
   }
 }
 
-/** Publie un evenement ; renvoie false (sans planter le duel) si RabbitMQ est indisponible. */
-function publish(routingKey, payload) {
+/**
+ * Nom de l'utilisateur (preferred_username) lu dans le jeton, pour les journaux seulement.
+ * La signature n'est PAS verifiee ici : le jeton a deja ete verifie par la gateway / le service emetteur,
+ * et MS5 ne s'en sert pas pour decider d'un droit.
+ */
+function usernameOf(authorization) {
+  if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) return null;
+  try {
+    const payload = authorization.slice(7).split('.')[1];
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return claims.preferred_username || claims.sub || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Publie un evenement ; renvoie false (sans planter le duel) si RabbitMQ est indisponible.
+ * authorization : en-tete "Bearer ..." de la requete HTTP a l'origine de l'evenement (propage dans le message).
+ */
+function publish(routingKey, payload, { authorization } = {}) {
   if (!channel) {
     console.warn(`[RabbitMQ] indisponible, ${routingKey} non publie`);
     return false;
@@ -81,11 +105,13 @@ function publish(routingKey, payload) {
   channel.publish(EXCHANGE, routingKey, Buffer.from(JSON.stringify(payload)), {
     contentType: 'application/json',
     persistent: true,
+    headers: authorization ? { Authorization: authorization } : {},
   });
-  console.log(`[RabbitMQ] ${routingKey} publie`);
+  const user = usernameOf(authorization);
+  console.log(`[RabbitMQ] ${routingKey} publie ${user ? `avec le jeton de ${user}` : 'sans jeton'}`);
   return true;
 }
 
 const messagingStatus = () => status;
 
-module.exports = { startMessaging, publish, messagingStatus, handleMessage, EXCHANGE, SUBSCRIPTIONS };
+module.exports = { startMessaging, publish, messagingStatus, handleMessage, usernameOf, EXCHANGE, SUBSCRIPTIONS };

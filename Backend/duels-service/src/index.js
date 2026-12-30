@@ -37,7 +37,7 @@ const broadcast = (type, payload) => {
 // ------------------------------------------------------------------
 // Appel synchrone MS5 -> MS2 (questions du quiz) via Eureka
 // ------------------------------------------------------------------
-async function fetchQuizQuestions(quizId) {
+async function fetchQuizQuestions(quizId, authorization) {
   const base = MS2_URL || resolveService(eureka, 'MS2-QUIZ');
   if (!base) {
     const err = new Error('MS2-QUIZ indisponible (aucune instance UP dans Eureka)');
@@ -46,10 +46,18 @@ async function fetchQuizQuestions(quizId) {
   }
   let res;
   try {
-    res = await fetch(`${base}/api/quizzes/${quizId}/questions`);
+    // le jeton de l'utilisateur est propage : MS2 exige un jeton Keycloak valide
+    res = await fetch(`${base}/api/quizzes/${quizId}/questions`, {
+      headers: authorization ? { Authorization: authorization } : {},
+    });
   } catch (e) {
     const err = new Error(`MS2-QUIZ injoignable (${base})`);
     err.status = 503;
+    throw err;
+  }
+  if (res.status === 401 || res.status === 403) {
+    const err = new Error(`MS2-QUIZ a refuse l'acces (${res.status}) : jeton absent ou invalide`);
+    err.status = res.status;
     throw err;
   }
   if (res.status === 404) {
@@ -72,7 +80,7 @@ const findDuel = (id) => store.duels.find((d) => d.id === Number(id));
 const scoreOf = (duel, userId) =>
   duel.rounds.filter((r) => r.userId === userId && r.correct).reduce((s, r) => s + r.points, 0);
 
-function finishIfComplete(duel) {
+function finishIfComplete(duel, authorization) {
   const total = duel.questions.length;
   const answered = (u) => duel.rounds.filter((r) => r.userId === u).length;
   if (answered(duel.challengerId) < total || answered(duel.opponentId) < total) return;
@@ -104,7 +112,7 @@ function finishIfComplete(duel) {
     scores: duel.scores,
     winnerId: duel.winnerId,
     occurredAt: duel.finishedAt,
-  });
+  }, { authorization });
   broadcast('duel.finished', duel);
 }
 
@@ -142,7 +150,7 @@ app.post('/api/duels', async (req, res) => {
           points: q.points || 1,
           options: (q.options || []).map((o, j) => ({ id: o.id ?? (i + 1) * 10 + j + 1, text: o.text, correct: !!o.correct })),
         }))
-      : await fetchQuizQuestions(quizId);
+      : await fetchQuizQuestions(quizId, req.get('Authorization'));
     const duel = {
       id: nextId('duel'),
       challengerId,
@@ -205,7 +213,7 @@ app.post('/api/duels/:id/answer', (req, res) => {
   };
   d.rounds.push(round);
   broadcast('duel.answer', { duelId: d.id, userId, questionId: q.id });
-  finishIfComplete(d);
+  finishIfComplete(d, req.get('Authorization'));
   res.json({ round, duelStatus: d.status, winnerId: d.winnerId });
 });
 

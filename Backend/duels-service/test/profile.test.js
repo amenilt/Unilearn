@@ -21,7 +21,7 @@ function fakeFetch({ ms1Down = false } = {}) {
   return { impl, calls };
 }
 
-test('profil : combine MS2 (resultats) et MS1 (titres), relaie le jeton a MS1', async () => {
+test('profil : combine MS2 (resultats) et MS1 (titres), relaie le jeton a MS2 et MS1', async () => {
   const { impl, calls } = fakeFetch();
   const p = await buildProfile('etu-p', {
     resolve: (app) => `http://${app.toLowerCase()}`, fetchImpl: impl, authorization: 'Bearer abc',
@@ -33,6 +33,8 @@ test('profil : combine MS2 (resultats) et MS1 (titres), relaie le jeton a MS1', 
   assert.deepEqual(p.sources, { 'ms2-quiz': 'UP', 'ms1-courses': 'UP' });
   const ms1Call = calls.find((c) => c.url.includes('/api/courses/'));
   assert.equal(ms1Call.options.headers.Authorization, 'Bearer abc');
+  const ms2Call = calls.find((c) => c.url.includes('/api/quizzes/results'));
+  assert.equal(ms2Call.options.headers.Authorization, 'Bearer abc');
 });
 
 test('profil degrade si MS1 est arrete (titres generiques)', async () => {

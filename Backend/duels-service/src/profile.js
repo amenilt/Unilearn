@@ -24,16 +24,18 @@ async function buildProfile(userId, deps) {
   const { resolve, fetchImpl = fetch, authorization, ms2Url, ms1Url } = deps;
   const sources = {};
 
+  // le jeton est relaye a MS2 et a MS1, qui exigent tous deux un jeton Keycloak
+  const headers = authorization ? { Authorization: authorization } : {};
+
   // 1) MS2 (obligatoire) : toutes les tentatives de l'etudiant
   const results = await getJson({
     appId: MS2, path: `/api/quizzes/results?studentId=${encodeURIComponent(userId)}`,
-    resolve, fetchImpl, overrideBase: ms2Url,
+    resolve, fetchImpl, headers, overrideBase: ms2Url,
   });
   sources[MS2.toLowerCase()] = 'UP';
 
   // 2) MS1 (facultatif) : titre de chaque cours, en parallele
   const courseIds = [...new Set(results.map((r) => r.courseId).filter((id) => id != null))];
-  const headers = authorization ? { Authorization: authorization } : {};
   const titles = {};
   let ms1Ok = true;
   await Promise.all(courseIds.map(async (id) => {

@@ -30,3 +30,33 @@ test('evenement invalide : nack sans remise en file', () => {
   handleMessage(ch, msg('{"eventId":"x"}'), 'quiz.completed', onQuizCompleted, () => {});
   assert.deepEqual(ch.calls, [['nack', false]]);
 });
+
+// Propagation du jeton Keycloak dans les messages (en-tete AMQP Authorization)
+const { usernameOf } = require('../src/messaging');
+const fakeJwt = (claims) => `Bearer h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+
+test('le handler recoit le jeton du message et le nom de son utilisateur', () => {
+  const ch = fakeChannel();
+  let ctx;
+  const handler = (event, c) => { ctx = c; return 'ok'; };
+  const token = fakeJwt({ preferred_username: 'etu-001' });
+  handleMessage(ch, { content: Buffer.from('{"a":1}'), properties: { headers: { Authorization: token } } },
+    'quiz.completed', handler, () => {});
+  assert.deepEqual(ch.calls, [['ack']]);
+  assert.equal(ctx.authorization, token);
+  assert.equal(ctx.user, 'etu-001');
+});
+
+test('message sans jeton : traite quand meme, sans utilisateur', () => {
+  const ch = fakeChannel();
+  let ctx;
+  handleMessage(ch, msg('{"a":1}'), 'quiz.completed', (e, c) => { ctx = c; return 'ok'; }, () => {});
+  assert.deepEqual(ch.calls, [['ack']]);
+  assert.equal(ctx.user, null);
+});
+
+test('usernameOf : jeton illisible -> null', () => {
+  assert.equal(usernameOf('Bearer pas-un-jwt'), null);
+  assert.equal(usernameOf(undefined), null);
+  assert.equal(usernameOf(fakeJwt({ sub: 'abc' })), 'abc');
+});

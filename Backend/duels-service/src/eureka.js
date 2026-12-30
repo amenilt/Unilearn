@@ -7,7 +7,7 @@ function createEurekaClient({ appName, host, port, eurekaUrls }) {
       app: appName,
       instanceId: `${host}:${appName.toLowerCase()}:${port}`,
       hostName: host,
-      ipAddr: '127.0.0.1',
+      ipAddr: process.env.IP_ADDR || '127.0.0.1', // dans Docker : IP_ADDR=ms5-duels
       port: { $: port, '@enabled': true },
       vipAddress: appName.toLowerCase(),
       homePageUrl: `http://${host}:${port}/`,

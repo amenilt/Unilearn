@@ -45,7 +45,7 @@ Variables d'environnement :
 
 ### Démo complète sans les services des coéquipiers
 
-1. RabbitMQ : `docker compose up -d` dans `Backend/quiz-service`.
+1. RabbitMQ, PostgreSQL et Keycloak : `docker compose up -d` dans `Backend`.
 2. MS2 avec son profil démo : `-Dspring.profiles.active=h2,demo` (port 8082).
 3. MS5 pointé sur MS2 et sur l'imitation de MS1 fournie par MS2 :
 
@@ -53,13 +53,17 @@ Variables d'environnement :
 $env:EUREKA_DISABLED="true"; $env:MS2_URL="http://localhost:8082"; $env:MS1_URL="http://localhost:8082/demo-stubs/ms1"; npm start
 ```
 
+MS2 exige maintenant un jeton Keycloak : MS5 **relaie** l'en-tête `Authorization` qu'il reçoit (vers MS2 et MS1).
+Ajouter donc `Authorization: Bearer <jeton de etu-001>` aux appels S1 et S2 (jeton obtenu avec `requests.http` ou `Backend/keycloak/get-token.ps1`). Sans jeton : 401.
+
 | Test | Action | Attendu |
 |---|---|---|
 | S1 | `POST http://localhost:8085/api/duels` `{"challengerId":"etu-001","opponentId":"etu-002","quizId":2}` | 201, questions **sans** `correct` |
 | S2 | `GET http://localhost:8085/api/players/etu-001/profile` | profil avec la moyenne par cours, les titres des cours (MS1) et `sources` |
 | A1 | passer un quiz dans MS2 (`POST /api/quizzes/1/submit`) **ou** `npm run publish:quiz` | dans la console MS5 : `quiz.completed recu`, puis points et badges dans `GET /api/badges/etu-001` |
 | A2 | `npm run publish:forum` (à la place de MS4) | +15 points ; badge Mentor au 3e envoi |
-| A3 | terminer un duel (`accept` puis `answer` des deux joueurs) | `duel.finished publie` dans la console |
+| A3 | terminer un duel (`accept` puis `answer` des deux joueurs, avec un jeton) | `duel.finished publie avec le jeton de etu-001` dans la console |
+| A4 | passer un quiz dans MS2 **avec un jeton** | console MS5 : `quiz.completed recu (jeton de etu-001)` : le jeton a voyagé dans le message |
 
 ## Ce que les autres services doivent fournir
 
