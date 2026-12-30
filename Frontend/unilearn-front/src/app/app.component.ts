@@ -114,7 +114,58 @@ type Tab = 'claims' | 'new' | 'manage' | 'duels' | 'cours' | 'quiz' | 'forum';
   }
 
   <!-- ===== Places reservees pour l'equipe : page simple, a enrichir par chaque proprietaire ===== -->
-  @if (tab() === 'cours' || tab() === 'quiz' || tab() === 'forum') {
+  <!-- ===== MS4 Forum Q&A (Akrem) : tout passe par la Gateway (/api/forum/...) ===== -->
+  @if (tab() === 'forum') {
+    <section class="card">
+      <h2>Forum Q&amp;A <small>MS4 via la Gateway : /api/forum/questions</small></h2>
+      @if (forumDown()) {
+        <p class="muted">MS4 Forum n'est pas encore branche (la Gateway repond 503).</p>
+      } @else {
+        <form (ngSubmit)="askQuestion()">
+          <div class="row">
+            <label class="narrow">Cours (id)
+              <input type="number" name="askCourse" min="1" [(ngModel)]="ask.courseId"></label>
+            <label class="grow">Titre
+              <input name="askTitle" maxlength="200" [(ngModel)]="ask.title" placeholder="Ex. Difference entre @Service et @Component ?"></label>
+          </div>
+          <label>Question
+            <textarea name="askBody" rows="3" [(ngModel)]="ask.body"></textarea></label>
+          <label>Tags (separes par des virgules)
+            <input name="askTags" [(ngModel)]="ask.tags" placeholder="spring, java"></label>
+          <button [disabled]="busy()">Poser la question</button>
+        </form>
+      }
+      @for (q of questions(); track q.id) {
+        <article class="claim">
+          <div><b>{{ q.title }}</b> <span class="pill">cours {{ q.courseId }}</span>
+            @if (q.solved) { <span class="pill st-RESOLVED">resolue</span> } @else { <span class="pill st-OPEN">ouverte</span> }
+            @for (t of q.tags; track t) { <span class="pill">#{{ t }}</span> }</div>
+          <div class="muted">{{ q.body }}</div>
+          <div class="muted">par {{ q.authorId }} · {{ q.createdAt | date:'short' }} · {{ q.answers?.length || 0 }} reponse(s)
+            <button class="ghost small" (click)="toggleQuestion(q.id)">{{ openQuestion() === q.id ? 'Masquer' : 'Voir les reponses' }}</button>
+            @if (auth.hasRole('ADMIN')) { <button class="ghost small" (click)="deleteQuestion(q.id)">Supprimer (admin)</button> }
+          </div>
+          @if (openQuestion() === q.id) {
+            @for (a of q.answers; track a.id) {
+              <div class="answer" [class.accepted]="a.accepted">
+                <b>{{ a.authorId }}</b> : {{ a.body }}
+                <span class="pill">{{ a.votes }} vote(s)</span>
+                @if (a.accepted) { <span class="pill st-RESOLVED">acceptee</span> }
+                <button class="ghost small" (click)="vote(a.id)">+1</button>
+                @if (!a.accepted) { <button class="ghost small" (click)="accept(a.id)">Accepter (enseignant)</button> }
+              </div>
+            } @empty { <p class="muted">Pas encore de reponse.</p> }
+            <form class="inline" (ngSubmit)="reply(q.id)">
+              <input name="reply" [(ngModel)]="replyText" placeholder="Votre reponse">
+              <button [disabled]="busy()">Repondre</button>
+            </form>
+          }
+        </article>
+      } @empty { @if (!forumDown()) { <p class="muted">Aucune question pour le moment.</p> } }
+    </section>
+  }
+
+  @if (tab() === 'cours' || tab() === 'quiz') {
     <section class="card">
       <h2>{{ teamTitle() }} <small>via la Gateway : {{ teamUrl() }}</small></h2>
       @if (teamDown()) {
@@ -150,6 +201,12 @@ export class AppComponent {
   leaderboard = signal<any[]>([]);
   notifications = signal<any[]>([]);
   profile = signal<any>(null);
+  // MS4 Forum
+  questions = signal<any[]>([]);
+  forumDown = signal(false);
+  openQuestion = signal<string | null>(null);
+  ask = { courseId: 1, title: '', body: '', tags: '' };
+  replyText = '';
   teamItems = signal<any[]>([]);
   teamDown = signal(false);
   teamTitle = signal('');
@@ -157,7 +214,6 @@ export class AppComponent {
   private readonly teamPages: Record<string, { title: string; url: string }> = {
     cours: { title: 'Cours (MS1 - Ayoub)', url: '/api/courses' },
     quiz: { title: 'Quiz (MS2 - Ameni)', url: '/api/quizzes' },
-    forum: { title: 'Forum (MS4 - Akrem)', url: '/api/forum/questions' },
   };
 
   constructor() {
@@ -195,6 +251,7 @@ export class AppComponent {
       this.api.leaderboard().subscribe({ next: (l) => this.leaderboard.set(l), error: (e) => this.fail(e) });
       this.api.notifications(me).subscribe({ next: (n) => this.notifications.set(n), error: (e) => this.fail(e) });
     }
+    if (tab === 'forum') this.loadForum();
     const page = this.teamPages[tab];
     if (page) {
       this.teamTitle.set(page.title);
@@ -238,6 +295,67 @@ export class AppComponent {
 
   showDossier(studentId: string, courseId: number) {
     this.api.dossier(studentId, courseId).subscribe({ next: (d) => this.dossier.set(d), error: (e) => this.fail(e) });
+  }
+
+  // ===== MS4 Forum =====
+  private loadForum() {
+    this.forumDown.set(false);
+    this.api.forumQuestions().subscribe({
+      next: (q) => this.questions.set(q),
+      error: (e) => (e?.status === 503 ? this.forumDown.set(true) : this.fail(e)),
+    });
+  }
+
+  toggleQuestion(id: string) { this.openQuestion.set(this.openQuestion() === id ? null : id); this.replyText = ''; }
+
+  askQuestion() {
+    if (!this.ask.courseId || !this.ask.title.trim() || !this.ask.body.trim()) {
+      this.error.set('Indique le cours, le titre et la question');
+      return;
+    }
+    this.busy.set(true);
+    const tags = this.ask.tags.split(',').map((t) => t.trim()).filter((t) => t);
+    // l'auteur est relu dans le jeton par MS4 ; authorId sert seulement si la securite est desactivee
+    this.api.askQuestion({ courseId: this.ask.courseId, authorId: this.auth.username(), title: this.ask.title, body: this.ask.body, tags })
+      .subscribe({
+        next: (q) => {
+          this.busy.set(false);
+          this.ask = { courseId: this.ask.courseId, title: '', body: '', tags: '' };
+          this.loadForum();
+          this.info.set(`Question publiee (MS4 a publie forum.question.created sur RabbitMQ)`);
+        },
+        error: (e) => { this.busy.set(false); this.fail(e); },
+      });
+  }
+
+  reply(questionId: string) {
+    if (!this.replyText.trim()) return;
+    this.busy.set(true);
+    this.api.answerQuestion(questionId, { authorId: this.auth.username(), body: this.replyText }).subscribe({
+      next: () => { this.busy.set(false); this.replyText = ''; this.loadForum(); this.info.set('Reponse ajoutee'); },
+      error: (e) => { this.busy.set(false); this.fail(e); },
+    });
+  }
+
+  vote(answerId: string) {
+    this.api.voteAnswer(answerId, this.auth.username()).subscribe({
+      next: () => { this.loadForum(); this.info.set('Vote enregistre'); },
+      error: (e) => (e?.status === 409 ? this.error.set('Tu as deja vote pour cette reponse (409)') : this.fail(e)),
+    });
+  }
+
+  accept(answerId: string) {
+    this.api.acceptAnswer(answerId).subscribe({
+      next: () => { this.loadForum(); this.info.set('Reponse acceptee : la question est resolue'); },
+      error: (e) => this.fail(e),
+    });
+  }
+
+  deleteQuestion(id: string) {
+    this.api.deleteQuestion(id).subscribe({
+      next: () => { this.loadForum(); this.info.set('Question supprimee'); },
+      error: (e) => this.fail(e),
+    });
   }
 
   private fail(e: any) {

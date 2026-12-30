@@ -29,6 +29,20 @@ export class ApiService {
   notifications(userId: string) { return this.http.get<any[]>(`/api/notifications/${userId}`); }
   profile(userId: string) { return this.http.get<any>(`/api/players/${userId}/profile`); }
 
+  // MS4 Forum Q&A (Akrem) via la Gateway : /api/forum/... est reecrit en /api/... vers ms4-forum
+  forumQuestions(courseId?: number) {
+    return this.http.get<any[]>('/api/forum/questions', { params: courseId ? { course: courseId } : {} });
+  }
+  askQuestion(body: { courseId: number; authorId: string; title: string; body: string; tags: string[] }) {
+    return this.http.post<any>('/api/forum/questions', body);
+  }
+  answerQuestion(questionId: string, body: { authorId: string; body: string }) {
+    return this.http.post<any>(`/api/forum/questions/${questionId}/answers`, body);
+  }
+  voteAnswer(answerId: string, userId: string) { return this.http.post<any>(`/api/forum/answers/${answerId}/vote`, { userId }); }
+  acceptAnswer(answerId: string) { return this.http.patch<any>(`/api/forum/answers/${answerId}/accept`, {}); }
+  deleteQuestion(questionId: string) { return this.http.delete<void>(`/api/forum/questions/${questionId}`); }
+
   // Equipe : MS1 /api/courses, MS2 /api/quizzes, MS4 /api/forum/questions (toujours via la Gateway).
   // Chaque coequipier peut ajouter ici ses propres methodes (creer un quiz, repondre au forum...).
   list(url: string) { return this.http.get<any>(url); }
