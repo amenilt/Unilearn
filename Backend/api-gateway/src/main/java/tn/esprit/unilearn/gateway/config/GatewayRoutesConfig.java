@@ -47,8 +47,10 @@ public class GatewayRoutesConfig {
                 .route("ETUDIANTS", r -> r.path("/api/students/**").uri("lb://ms-etudiants"))
                 // ---- Places reservees pour l'equipe (voir GUIDE-INTEGRATION.md) ----
                 // Tant que le service n'est pas inscrit dans Eureka, la route repond 503.
-                // MS2 Quiz (Ameni) : nom Eureka quiz-service
-                .route("QUIZ", r -> r.path("/api/quizzes/**").uri("lb://quiz-service"))
+                // MS2 Quiz (Ameni) : nom Eureka ms2-quiz
+                // quizzes + contestations de note (POST /api/attempts/{id}/disputes, GET /api/disputes)
+                .route("QUIZ", r -> r.path("/api/quizzes/**", "/api/attempts/**", "/api/disputes/**")
+                        .uri("lb://ms2-quiz"))
                 // MS4 Forum (Akrem) : nom Eureka ms4-forum.
                 // Le front appelle /api/forum/questions/... ; la Gateway retire "forum" avant
                 // d'envoyer a MS4 (/api/questions/...). Ainsi "questions" du forum ne se melange

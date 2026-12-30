@@ -1,0 +1,15 @@
+# Profil demo : a combiner avec h2 -> -Dspring.profiles.active=h2,demo
+# Les clients Feign appellent les imitations de MS1, MS3 et MS4 servies par MS2 lui-meme
+# (DemoStubsController). Ce sont de vrais appels HTTP Feign, sans Keycloak ni Eureka.
+# Pour les vrais services des coequipiers : lancer MS2 SANS ce profil.
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          ms1-courses:
+            url: http://localhost:${server.port}/demo-stubs/ms1
+          ms3-reclamations:
+            url: http://localhost:${server.port}/demo-stubs/ms3
+          ms4-forum:
+            url: http://localhost:${server.port}/demo-stubs/ms4

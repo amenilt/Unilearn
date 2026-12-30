@@ -172,7 +172,7 @@ services:
       interval: 5s
       retries: 20
 
-  ms2-quiz:                      # MS2 Quiz (Ameni) - dossier Backend/quiz-service, nom Eureka quiz-service
+  ms2-quiz:                      # MS2 Quiz (Ameni) - dossier Backend/quiz-service, nom Eureka ms2-quiz
     profiles: [equipe]
     build: ./quiz-service
     image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-quiz:1.0
@@ -183,13 +183,23 @@ services:
       QUIZ_DB_URL: jdbc:postgresql://postgres-quiz:5432/quiz_db
       QUIZ_DB_USERNAME: quiz_user
       QUIZ_DB_PASSWORD: quiz_dev_password
-      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms2-quiz"}}}'
+      RABBITMQ_HOST: rabbitmq                # MS2 publie quiz.completed (exchange unilearn.events)
+      RABBITMQ_PORT: "5672"
+      # Keycloak : iss = adresse vue par le navigateur ; cles publiques lues dans le reseau Docker
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/unilearn
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/unilearn/protocol/openid-connect/certs
+      # Eureka commun + le client Feign "ms1-courses" de MS2 est dirige vers le MS1 de test (ms1-cours)
+      # tant que le vrai MS1 d'Ayoub n'est pas integre (a retirer ensuite).
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms2-quiz"}},"spring":{"cloud":{"openfeign":{"client":{"config":{"ms1-courses":{"url":"http://ms1-cours:8081"}}}}}}}'
       LOGGING_FILE_NAME: /app/logs/ms2-quiz.log
     volumes: [ms2-quiz-logs:/app/logs]
     networks: [unilearn-net]
     depends_on:
       postgres-quiz: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
       eureka: { condition: service_healthy }
+      ms1-cours: { condition: service_healthy }
     restart: unless-stopped
     healthcheck:
       <<: *spring-health

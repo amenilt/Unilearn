@@ -14,7 +14,7 @@ docker compose --profile equipe up -d --build     # + MS2 Quiz et MS4 Forum
 
 | Outil | Adresse | Identifiants |
 | --- | --- | --- |
-| Front | http://localhost:4300 | `etu-001` / `password` (STUDENT), `ens-010` / `password` (TEACHER), `admin` / `admin` |
+| Front | http://localhost:4300 | `etu-001`, `etu-002`, `etu-003` / `password` (STUDENT), `ens-010` / `password` (TEACHER), `admin` / `admin` |
 | Eureka | http://localhost:8761 | — |
 | Gateway + Swagger | http://localhost:8090/swagger-ui.html | bouton **Authorize** (jeton) |
 | Keycloak | http://localhost:8180 | `admin` / `admin` (realm `unilearn`) |
@@ -35,10 +35,10 @@ la route répond **503** : c'est normal tant qu'il n'est pas branché.
 | | MS1 Cours (Ayoub) | MS2 Quiz (Ameni) | MS3 Réclamations (Mohamed) | MS4 Forum (Akrem) | MS5 Duels (partagé) |
 | --- | --- | --- | --- | --- | --- |
 | Dossier dans `Backend/` | `ms1-cours-test` (à remplacer par le vrai MS1) | `quiz-service` | `reclamation-service` | `services/ms4-forum` | `duels-service` |
-| `spring.application.name` | **`ms1-cours`** | **`quiz-service`** | `ms3-reclamations` | **`ms4-forum`** | `ms5-duels` |
+| `spring.application.name` | **`ms1-cours`** | **`ms2-quiz`** | `ms3-reclamations` | **`ms4-forum`** | `ms5-duels` |
 | Port | 8081 | 8086 (dans Docker) | 8083 | 8084 | 8085 |
 | Base (conteneur) | `postgres-cours` | `postgres-quiz` | `mysql-reclamations` | `mongo-forum` | `mongo-duels` |
-| URL via la Gateway | `/api/courses/**` | `/api/quizzes/**` | `/api/claims/**` | `/api/forum/questions/**`, `/api/forum/answers/**` | `/api/duels/**`, `/api/badges/**`, `/api/leaderboard/**`, `/api/notifications/**`, `/api/players/**` |
+| URL via la Gateway | `/api/courses/**` | `/api/quizzes/**`, `/api/attempts/**`, `/api/disputes/**` | `/api/claims/**` | `/api/forum/questions/**`, `/api/forum/answers/**` | `/api/duels/**`, `/api/badges/**`, `/api/leaderboard/**`, `/api/notifications/**`, `/api/players/**` |
 
 ⚠️ **Ne changez pas votre nom Eureka** : la Gateway et MS3 (OpenFeign) l'utilisent déjà.
 
@@ -83,7 +83,7 @@ Démo exigée : sans jeton → **401** (Gateway) ; jeton STUDENT sur une action 
 
 ## 6. Communiquer avec les autres services
 
-**Synchrone (OpenFeign, par nom Eureka)** : `@FeignClient(name = "ms1-cours")`, `"quiz-service"`,
+**Synchrone (OpenFeign, par nom Eureka)** : `@FeignClient(name = "ms1-cours")`, `"ms2-quiz"`,
 `"ms4-forum"`, `"ms3-reclamations"`. Gérez l'indisponibilité : `try/catch FeignException`, puis renvoyez
 une erreur claire (503) ou une valeur par défaut. Exemples dans `reclamation-service/.../client/`.
 
@@ -92,9 +92,13 @@ Appels déjà en place vers vos services :
 | Appelant | Appelle | Pour quoi |
 | --- | --- | --- |
 | MS3 | MS1 `GET /api/courses/{id}` | vérifier qu'un cours existe et est ouvert |
-| MS3 | MS2 `GET /api/quizzes/{id}`, `/api/quizzes/{id}/results` | contester une note de quiz |
+| MS3 | MS2 `GET /api/quizzes/{id}`, `/api/quizzes/results?studentId=` | contester une note de quiz, dossier de l'étudiant |
 | MS3 | MS4 `GET /api/questions/{id}`, `/api/questions` | signaler un post du forum, suggestion |
 | MS5 | MS3 `/api/claims/fair-play/{userId}` | score fair-play d'un joueur |
+| MS5 | MS2 `/api/quizzes/{id}`, `/api/quizzes/results?studentId=` (avec le jeton) | questions du duel, vainqueur d'après les notes officielles |
+| MS2 | MS1 `/api/courses/{id}`, `/api/enrollments/me` | cours PUBLISHED ? quiz de mes cours |
+| MS2 | MS3 `POST /api/claims` | contestation de note → réclamation (règle MS3 : une réclamation COURSE par étudiant et par cours) |
+| MS2 | MS4 `/api/questions?course=` | rapport du quiz |
 
 **Asynchrone (RabbitMQ)** : exchange `unilearn.events` (type *topic*), hôte `rabbitmq:5672`.
 

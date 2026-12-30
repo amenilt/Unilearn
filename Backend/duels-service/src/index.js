@@ -34,16 +34,17 @@ const broadcast = (type, payload) => {
 // ------------------------------------------------------------------
 // Appel synchrone MS5 -> MS2 (questions du quiz) via Eureka
 // ------------------------------------------------------------------
-async function fetchQuizQuestions(quizId) {
-  const base = resolveService(eureka, 'QUIZ-SERVICE'); // nom Eureka du MS2 d'Ameni
+async function fetchQuizQuestions(quizId, authorization) {
+  const base = resolveService(eureka, 'MS2-QUIZ'); // nom Eureka du MS2 d'Ameni
   if (!base) {
-    const err = new Error('MS2 QUIZ-SERVICE indisponible (aucune instance UP dans Eureka)');
+    const err = new Error('MS2-QUIZ indisponible (aucune instance UP dans Eureka)');
     err.status = 503;
     throw err;
   }
   let res;
   try {
-    res = await fetch(`${base}/api/quizzes/${quizId}`);
+    // MS2 est securise par Keycloak : on transmet le jeton de l'utilisateur
+    res = await fetch(`${base}/api/quizzes/${quizId}`, { headers: authorization ? { Authorization: authorization } : {} });
   } catch (e) {
     const err = new Error(`MS2-QUIZ injoignable (${base})`);
     err.status = 503;
@@ -135,7 +136,7 @@ app.post('/api/duels', async (req, res) => {
           points: q.points || 1,
           options: (q.options || []).map((o, j) => ({ id: o.id ?? (i + 1) * 10 + j + 1, text: o.text, correct: !!o.correct })),
         }))
-      : await fetchQuizQuestions(quizId);
+      : await fetchQuizQuestions(quizId, req.headers.authorization);
     const duel = {
       id: nextId('duel'),
       challengerId,

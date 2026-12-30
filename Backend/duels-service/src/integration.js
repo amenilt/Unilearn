@@ -16,16 +16,19 @@ store.badges.push(
 );
 
 /** Appel HTTP synchrone vers un service Spring trouve dans Eureka (503 si absent ou injoignable). */
-async function callSpring(eureka, appId, path) {
+async function callSpring(eureka, appId, path, authorization) {
   const base = resolveService(eureka, appId);
   if (!base) throw Object.assign(new Error(`${appId} indisponible (aucune instance UP dans Eureka)`), { status: 503 });
   let res;
   try {
-    res = await fetch(base + path, { signal: AbortSignal.timeout(5000) });
+    // le jeton de l'utilisateur est transmis : les services Spring appliquent leurs regles de roles
+    const headers = authorization ? { Authorization: authorization } : {};
+    res = await fetch(base + path, { headers, signal: AbortSignal.timeout(5000) });
   } catch (e) {
     throw Object.assign(new Error(`${appId} injoignable (${base})`), { status: 503 });
   }
   if (res.status === 404) throw Object.assign(new Error(`${appId} : ressource introuvable ${path}`), { status: 404 });
+  if (res.status === 401 || res.status === 403) throw Object.assign(new Error(`${appId} a refuse l'acces (${res.status})`), { status: res.status });
   if (!res.ok) throw Object.assign(new Error(`${appId} a repondu ${res.status}`), { status: 502 });
   return res.json();
 }
@@ -77,10 +80,15 @@ function setup(app, eureka, findDuel, broadcast) {
     if (!d) return res.status(404).json({ message: 'Duel introuvable' });
     if (d.status === 'FINISHED' || d.status === 'CANCELLED') return res.status(409).json({ message: `Duel deja ${d.status}` });
     try {
-      const results = await callSpring(eureka, 'QUIZ-SERVICE', `/api/quizzes/${d.quizId}/results`);
-      const scoreOf = (u) => results.find((a) => a.studentId === u);
-      const a = scoreOf(d.challengerId);
-      const b = scoreOf(d.opponentId);
+      // GET /api/quizzes/results?studentId=... : ouvert a tout utilisateur connecte dans MS2
+      // (/api/quizzes/{id}/results est reserve aux enseignants). Tentatives triees de la plus recente.
+      const auth = req.headers.authorization;
+      const scoreOf = async (u) => {
+        const rows = await callSpring(eureka, 'MS2-QUIZ', `/api/quizzes/results?studentId=${encodeURIComponent(u)}`, auth);
+        return rows.find((r) => Number(r.quizId) === Number(d.quizId));
+      };
+      const a = await scoreOf(d.challengerId);
+      const b = await scoreOf(d.opponentId);
       if (!a || !b) {
         const missing = [!a && d.challengerId, !b && d.opponentId].filter(Boolean).join(', ');
         return res.status(409).json({ message: `Quiz ${d.quizId} pas encore passe dans MS2 par : ${missing}` });

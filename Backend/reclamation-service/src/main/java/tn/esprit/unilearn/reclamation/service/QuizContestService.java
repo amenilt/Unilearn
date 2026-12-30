@@ -54,8 +54,10 @@ public class QuizContestService {
         }
 
         // Regle 2 : l'etudiant doit avoir passe ce quiz (resultats de MS2), sinon 404
-        AttemptDto attempt = quizClient.results(req.quizId()).stream()
-                .filter(a -> a.studentId().equals(req.studentId()))
+        //   (resultats de l'etudiant lui-meme : MS2 reserve /api/quizzes/{id}/results aux enseignants)
+        AttemptDto attempt = quizClient.resultsOfStudent(req.studentId()).stream()
+                .filter(r -> req.quizId().equals(r.quizId()))
+                .map(r -> r.toAttempt(req.studentId()))
                 .max(Comparator.comparing(AttemptDto::date))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
                         "L'etudiant " + req.studentId() + " n'a aucune tentative au quiz " + quiz.id()));
