@@ -1,0 +1,84 @@
+{
+  "realm": "unilearn",
+  "enabled": true,
+  "displayName": "UniLearn",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "accessTokenLifespan": 1800,
+  "roles": {
+    "realm": [
+      { "name": "STUDENT", "description": "Etudiant : passe les quiz, conteste une note, joue des duels" },
+      { "name": "TEACHER", "description": "Enseignant : cree et modifie les quiz, lit les rapports" },
+      { "name": "ADMIN", "description": "Administrateur : seul autorise a supprimer" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "unilearn-client",
+      "name": "UniLearn (front-end, Postman, requests.http)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["*"],
+      "webOrigins": ["*"],
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"]
+    },
+    {
+      "clientId": "unilearn-ms6-demo",
+      "name": "UniLearn MS6 Local Demo",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:8086/*", "http://127.0.0.1:8086/*"],
+      "webOrigins": ["http://localhost:8086", "http://127.0.0.1:8086"],
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"]
+    }
+  ],
+  "users": [
+    {
+      "username": "etu-001",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Etudiant",
+      "lastName": "Un",
+      "email": "etu-001@unilearn.test",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "realmRoles": ["STUDENT"]
+    },
+    {
+      "username": "etu-002",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Etudiant",
+      "lastName": "Deux",
+      "email": "etu-002@unilearn.test",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "realmRoles": ["STUDENT"]
+    },
+    {
+      "username": "prof-001",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Enseignant",
+      "lastName": "Un",
+      "email": "prof-001@unilearn.test",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "realmRoles": ["TEACHER"]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "UniLearn",
+      "email": "admin@unilearn.test",
+      "credentials": [{ "type": "password", "value": "admin", "temporary": false }],
+      "realmRoles": ["ADMIN", "TEACHER", "STUDENT"]
+    }
+  ]
+}

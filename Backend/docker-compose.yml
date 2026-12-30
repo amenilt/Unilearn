@@ -1,0 +1,163 @@
+# UniLearn - partie Ameni : infrastructure + Eureka, Gateway, MS2 Quiz, MS5 Duels
+#
+#  1) Developpement (services lances dans IntelliJ / npm) : seulement l'infrastructure
+#       docker compose up -d                      -> postgres, rabbitmq, keycloak
+#  2) Tout en conteneurs, dans l'ordre de demarrage (apres "mvn package" de chaque service Spring) :
+#       docker compose --profile apps up -d --build
+#
+# Ordre de lancement : postgres + rabbitmq + keycloak (healthcheck) -> eureka1/eureka2
+#                      -> ms2-quiz, ms5-duels -> api-gateway
+# Les services attendent "keycloak: service_healthy" : ils ne demarrent qu'une fois le realm importe.
+# restart: unless-stopped : si un service demarre trop tot, il redemarre jusqu'a ce que tout soit pret.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: unilearn-quiz-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-quiz_db}
+      POSTGRES_USER: ${POSTGRES_USER:-quiz_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-quiz_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - quiz-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Broker de l'equipe (interface : http://localhost:15672, guest / guest)
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: unilearn-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Serveur d'identite : console http://localhost:8180 (admin / admin), realm "unilearn"
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: unilearn-keycloak
+    command: ["start-dev", "--import-realm"]
+    restart: unless-stopped
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      # Claim iss FIXE : tous les jetons portent iss = http://localhost:8180/realms/unilearn,
+      # qu'ils soient demandes depuis le PC (localhost:8180) ou depuis un conteneur (keycloak:8080).
+      KC_HOSTNAME: http://localhost:8180
+      # ... mais les conteneurs peuvent toujours joindre Keycloak par son nom de service (backchannel)
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./keycloak/unilearn-realm.json:/opt/keycloak/data/import/unilearn-realm.json:ro
+    healthcheck:
+      # l'image Keycloak n'a pas curl : on interroge /health/ready (port de management 9000) en bash pur
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "GET /health/ready HTTP/1.0\r\n\r\n" >&3
+          && grep -q "200 OK" <&3'
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # ---------------------------------------------------------------------------------------------
+  # Services applicatifs (profil "apps") : construits a partir des jars (mvn package) / du code Node
+  # ---------------------------------------------------------------------------------------------
+  eureka1:
+    profiles: ["apps"]
+    build: ./eureka-server
+    container_name: eureka1
+    hostname: eureka1
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: peer1
+    ports:
+      - "8761:8761"
+
+  eureka2:
+    profiles: ["apps"]
+    build: ./eureka-server
+    container_name: eureka2
+    hostname: eureka2
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: peer2
+    ports:
+      - "8762:8762"
+
+  ms2-quiz:
+    profiles: ["apps"]
+    build: ./quiz-service
+    container_name: ms2-quiz
+    restart: unless-stopped
+    environment:
+      # demo : MS1, MS3 et MS4 sont imites par MS2 (les services des coequipiers ne sont pas conteneurises ici)
+      SPRING_PROFILES_ACTIVE: demo
+      QUIZ_DB_URL: jdbc:postgresql://postgres:5432/quiz_db
+      RABBITMQ_HOST: rabbitmq
+      EUREKA_DEFAULT_ZONE: http://eureka1:8761/eureka/,http://eureka2:8762/eureka/
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/unilearn
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/unilearn/protocol/openid-connect/certs
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      eureka1: { condition: service_started }
+      eureka2: { condition: service_started }
+
+  ms5-duels:
+    profiles: ["apps"]
+    build: ./duels-service
+    container_name: ms5-duels
+    restart: unless-stopped
+    environment:
+      PORT: "8085"
+      HOST: ms5-duels
+      IP_ADDR: ms5-duels
+      EUREKA_URLS: http://eureka1:8761/eureka,http://eureka2:8762/eureka
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    ports:
+      - "8085:8085"
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      eureka1: { condition: service_started }
+      ms2-quiz: { condition: service_started }
+
+  api-gateway:
+    profiles: ["apps"]
+    build: ./api-gateway
+    container_name: api-gateway
+    restart: unless-stopped
+    environment:
+      EUREKA_DEFAULT_ZONE: http://eureka1:8761/eureka/,http://eureka2:8762/eureka/
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/unilearn
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/unilearn/protocol/openid-connect/certs
+    ports:
+      - "8080:8080"
+    depends_on:
+      keycloak: { condition: service_healthy }
+      eureka1: { condition: service_started }
+      eureka2: { condition: service_started }
+      ms2-quiz: { condition: service_started }
+      ms5-duels: { condition: service_started }
+
+volumes:
+  quiz-postgres-data:
