@@ -45,6 +45,17 @@ public class GatewayRoutesConfig {
                 // fournisseurs utilises par MS3 et par le front
                 .route("COURS", r -> r.path("/api/courses/**").uri("lb://ms1-cours"))
                 .route("ETUDIANTS", r -> r.path("/api/students/**").uri("lb://ms-etudiants"))
+                // ---- Places reservees pour l'equipe (voir GUIDE-INTEGRATION.md) ----
+                // Tant que le service n'est pas inscrit dans Eureka, la route repond 503.
+                // MS2 Quiz (Ameni) : nom Eureka quiz-service
+                .route("QUIZ", r -> r.path("/api/quizzes/**").uri("lb://quiz-service"))
+                // MS4 Forum (Akrem) : nom Eureka ms4-forum.
+                // Le front appelle /api/forum/questions/... ; la Gateway retire "forum" avant
+                // d'envoyer a MS4 (/api/questions/...). Ainsi "questions" du forum ne se melange
+                // jamais avec les questions de quiz, et le code de MS4 ne change pas.
+                .route("FORUM", r -> r.path("/api/forum/questions/**", "/api/forum/answers/**")
+                        .filters(f -> f.rewritePath("/api/forum/(?<rest>.*)", "/api/${rest}"))
+                        .uri("lb://ms4-forum"))
                 // documentation OpenAPI de MS5, exposee sous /duels/v3/api-docs
                 .route("DUELS-DOCS", r -> r.path("/duels/v3/api-docs")
                         .filters(f -> f.rewritePath("/duels/(?<rest>.*)", "/${rest}"))
