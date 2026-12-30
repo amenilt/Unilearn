@@ -293,6 +293,23 @@ class CourseApiIntegrationTest {
     }
 
     @Test
+    void showsWhichInstanceAnswersWithoutAToken() {
+        var response = restTemplate.getForEntity("/api/courses/hello", JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().get("port").asInt()).isPositive();
+    }
+
+    @Test
+    void documentsErrorCodesInOpenApi() {
+        JsonNode openApi = restTemplate.getForObject("/v3/api-docs", JsonNode.class);
+        JsonNode getCourse = openApi.at("/paths/~1api~1courses~1{id}/get/responses");
+        assertThat(getCourse.at("/200/content").toString()).contains("CourseResponse");
+        assertThat(getCourse.at("/404/content").toString()).contains("ProblemDetail");
+        assertThat(openApi.at("/paths/~1api~1courses/post/responses/200").isMissingNode()).isTrue();
+        assertThat(openApi.at("/servers/0/url").asText()).isEqualTo("/");
+    }
+
+    @Test
     void rejectsRequestsWithoutAToken() {
         assertThat(restTemplate.getForEntity("/api/courses", String.class).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);

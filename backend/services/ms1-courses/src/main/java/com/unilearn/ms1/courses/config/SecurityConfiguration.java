@@ -38,6 +38,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/actuator/metrics", "/actuator/metrics/**").permitAll()
                         .requestMatchers("/actuator/loggers", "/actuator/loggers/**").hasRole("ADMIN")
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/courses/hello").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/courses/*/enrollments").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.DELETE, "/api/courses/*/enrollments/me").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.GET, "/api/enrollments/me").hasRole("STUDENT")

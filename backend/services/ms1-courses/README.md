@@ -29,6 +29,7 @@ L'état de santé est transmis à Eureka : si MySQL s'arrête, MS1 passe `DOWN` 
 
 | Méthode | URL | Rôle |
 | --- | --- | --- |
+| GET | `/api/courses/hello` | public : port de l'instance qui répond |
 | GET | `/api/courses?categoryId=&subjectId=&status=` , `/api/courses/{id}` | connecté |
 | POST, PUT, DELETE | `/api/courses`, `/api/courses/{id}` | TEACHER (propriétaire), ADMIN |
 | GET / POST | `/api/courses/{id}/chapters` | connecté / TEACHER, ADMIN |
