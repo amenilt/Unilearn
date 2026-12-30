@@ -1,0 +1,28 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f4f5f7; color: #1f2430; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 14px 28px; background: #1f3a5f; color: #fff; }
+.brand { font-size: 20px; font-weight: 600; } .brand span { font-weight: 400; opacity: .75; }
+.who { font-size: 14px; display: flex; gap: 12px; align-items: center; }
+nav { display: flex; gap: 8px; padding: 16px 28px 0; flex-wrap: wrap; }
+nav button { background: #fff; color: #1f3a5f; border: 1px solid #c9d2df; }
+nav button.on { background: #1f3a5f; color: #fff; }
+.card { background: #fff; margin: 16px 28px; padding: 20px 24px; border-radius: 12px; border: 1px solid #e1e5eb; max-width: 960px; }
+.login { max-width: 420px; margin: 60px auto; }
+h2 { margin: 0 0 14px; font-size: 19px; } h2 small { font-weight: 400; color: #6b7380; font-size: 13px; margin-left: 6px; }
+h3 { font-size: 15px; margin: 18px 0 8px; }
+form { display: flex; flex-direction: column; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #3c4452; }
+input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid #c9d2df; border-radius: 8px; }
+button { font: inherit; cursor: pointer; padding: 8px 14px; border-radius: 8px; border: none; background: #2f6fb3; color: #fff; }
+button:disabled { opacity: .6; } button.small { padding: 4px 10px; font-size: 13px; }
+button.ghost { background: transparent; color: inherit; border: 1px solid currentColor; }
+.claim { border-top: 1px solid #edf0f4; padding: 10px 0; } .claim:first-of-type { border-top: none; }
+.muted { color: #6b7380; font-size: 13px; } .hint { color: #6b7380; font-size: 12px; margin-top: 14px; }
+.pill { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #e8eef6; color: #1f3a5f; margin-left: 4px; }
+.st-OPEN { background: #fff2d6; color: #7a5200; } .st-IN_PROGRESS { background: #dcecff; color: #0c447c; }
+.st-RESOLVED { background: #dcf3e3; color: #1b5e33; } .st-REJECTED { background: #fbe1e1; color: #8a1f1f; }
+.pr-HIGH, .pr-URGENT { background: #fbe1e1; color: #8a1f1f; }
+.sugg { font-size: 13px; background: #eef7f0; color: #1b5e33; padding: 6px 10px; border-radius: 8px; margin-top: 6px; }
+.actions { display: flex; gap: 6px; margin-top: 6px; }
+.error { color: #a32d2d; margin: 10px 28px; } .ok { color: #1b5e33; margin: 10px 28px; }
+pre { background: #f4f5f7; padding: 12px; border-radius: 8px; font-size: 12px; overflow: auto; max-height: 360px; }
