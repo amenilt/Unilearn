@@ -12,8 +12,6 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,9 +47,9 @@ public class CourseController {
             Authentication authentication
     ) {
         return courseService.findAll(
-                userId(authentication),
-                hasRole(authentication, "TEACHER"),
-                hasRole(authentication, "ADMIN"),
+                CurrentUser.id(authentication),
+                CurrentUser.hasRole(authentication, "TEACHER"),
+                CurrentUser.hasRole(authentication, "ADMIN"),
                 categoryId,
                 subjectId,
                 status
@@ -63,9 +61,9 @@ public class CourseController {
     public CourseResponse findById(@PathVariable Long id, Authentication authentication) {
         return courseService.findById(
                 id,
-                userId(authentication),
-                hasRole(authentication, "TEACHER"),
-                hasRole(authentication, "ADMIN")
+                CurrentUser.id(authentication),
+                CurrentUser.hasRole(authentication, "TEACHER"),
+                CurrentUser.hasRole(authentication, "ADMIN")
         );
     }
 
@@ -76,7 +74,7 @@ public class CourseController {
             @Valid @RequestBody CourseCreateRequest request,
             Authentication authentication
     ) {
-        CourseResponse response = courseService.create(request, userId(authentication));
+        CourseResponse response = courseService.create(request, CurrentUser.id(authentication));
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(response.id())
@@ -92,27 +90,14 @@ public class CourseController {
             @Valid @RequestBody CourseUpdateRequest request,
             Authentication authentication
     ) {
-        return courseService.update(id, request, userId(authentication), hasRole(authentication, "ADMIN"));
+        return courseService.update(id, request, CurrentUser.id(authentication), CurrentUser.hasRole(authentication, "ADMIN"));
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('TEACHER', 'ADMIN')")
     @Operation(summary = "Delete a course owned by the teacher")
     public ResponseEntity<Void> delete(@PathVariable Long id, Authentication authentication) {
-        courseService.delete(id, userId(authentication), hasRole(authentication, "ADMIN"));
+        courseService.delete(id, CurrentUser.id(authentication), CurrentUser.hasRole(authentication, "ADMIN"));
         return ResponseEntity.noContent().build();
-    }
-
-    private static String userId(Authentication authentication) {
-        if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
-            return jwtAuthentication.getToken().getSubject();
-        }
-        return authentication.getName();
-    }
-
-    private static boolean hasRole(Authentication authentication, String role) {
-        return authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority -> authority.equals("ROLE_" + role));
     }
 }

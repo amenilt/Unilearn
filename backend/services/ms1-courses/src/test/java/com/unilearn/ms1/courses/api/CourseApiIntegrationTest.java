@@ -244,6 +244,65 @@ class CourseApiIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void usesTheKeycloakUsernameAndExposesAvailabilityForOtherServices() throws Exception {
+        long subjectId = createSubject(createCategory("Computer Science"), "Web");
+        JwtRequestPostProcessor teacher = keycloakToken("ens-010", "TEACHER");
+        JwtRequestPostProcessor student = keycloakToken("etu-001", "STUDENT");
+
+        long courseId = idFrom(mockMvc.perform(post("/api/courses")
+                        .with(teacher)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Microservices\",\"subjectId\":" + subjectId + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.teacherId").value("ens-010"))
+                .andExpect(jsonPath("$.available").value(false))
+                .andReturn());
+
+        mockMvc.perform(put("/api/courses/{id}", courseId)
+                        .with(teacher)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Microservices\",\"status\":\"PUBLISHED\",\"subjectId\":" + subjectId + "}"))
+                .andExpect(status().isOk());
+
+        // the fields read by CourseClient in MS3
+        mockMvc.perform(get("/api/courses/{id}", courseId).with(student))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(courseId))
+                .andExpect(jsonPath("$.title").value("Microservices"))
+                .andExpect(jsonPath("$.teacherId").value("ens-010"))
+                .andExpect(jsonPath("$.available").value(true));
+
+        mockMvc.perform(post("/api/courses/{id}/enrollments", courseId).with(student))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.studentId").value("etu-001"));
+    }
+
+    @Test
+    void answersMalformedRequestsWithProblemDetails() throws Exception {
+        mockMvc.perform(post("/api/courses")
+                        .with(jwtFor("teacher-1", "TEACHER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Broken\""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Malformed request"));
+
+        mockMvc.perform(get("/api/courses/abc").with(jwtFor("student-1", "STUDENT")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid parameter"));
+    }
+
+    @Test
+    void rejectsRequestsWithoutAToken() {
+        assertThat(restTemplate.getForEntity("/api/courses", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    private static JwtRequestPostProcessor keycloakToken(String username, String role) {
+        return jwt().jwt(token -> token.subject("0b9f-technical-id").claim("preferred_username", username))
+                .authorities(new SimpleGrantedAuthority("ROLE_" + role));
+    }
+
     private long createCategory(String name) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/categories")
                         .with(jwtFor("teacher-1", "TEACHER"))

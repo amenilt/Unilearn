@@ -170,6 +170,7 @@ public class CourseService {
                 course.getDescription(),
                 course.getTeacherId(),
                 course.getStatus(),
+                course.getStatus() == CourseStatus.PUBLISHED,
                 subject.getCategory().getId(),
                 subject.getCategory().getName(),
                 subject.getId(),

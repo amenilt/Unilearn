@@ -1,0 +1,8 @@
+# MS1 alone on your machine: MySQL from XAMPP, no Eureka, demo courses.
+#   mvn spring-boot:run "-Dspring-boot.run.profiles=local"
+eureka:
+  client:
+    enabled: false
+
+unilearn:
+  demo-data: true

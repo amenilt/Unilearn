@@ -8,8 +8,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,7 +34,7 @@ public class EnrollmentController {
     @PreAuthorize("hasRole('STUDENT')")
     @Operation(summary = "Enroll the authenticated student in a published course")
     public ResponseEntity<EnrollmentResponse> enroll(@PathVariable Long courseId, Authentication authentication) {
-        EnrollmentResponse response = courseService.enroll(courseId, userId(authentication));
+        EnrollmentResponse response = courseService.enroll(courseId, CurrentUser.id(authentication));
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .build()
                 .toUri();
@@ -47,7 +45,7 @@ public class EnrollmentController {
     @PreAuthorize("hasRole('STUDENT')")
     @Operation(summary = "Withdraw from a course")
     public ResponseEntity<Void> withdraw(@PathVariable Long courseId, Authentication authentication) {
-        courseService.withdraw(courseId, userId(authentication));
+        courseService.withdraw(courseId, CurrentUser.id(authentication));
         return ResponseEntity.noContent().build();
     }
 
@@ -55,7 +53,7 @@ public class EnrollmentController {
     @PreAuthorize("hasRole('STUDENT')")
     @Operation(summary = "List the authenticated student's enrollments")
     public List<EnrollmentResponse> findMyEnrollments(Authentication authentication) {
-        return courseService.findMyEnrollments(userId(authentication));
+        return courseService.findMyEnrollments(CurrentUser.id(authentication));
     }
 
     @GetMapping("/api/courses/{courseId}/enrollments")
@@ -67,21 +65,8 @@ public class EnrollmentController {
     ) {
         return courseService.findCourseEnrollments(
                 courseId,
-                userId(authentication),
-                hasRole(authentication, "ADMIN")
+                CurrentUser.id(authentication),
+                CurrentUser.hasRole(authentication, "ADMIN")
         );
-    }
-
-    private static String userId(Authentication authentication) {
-        if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
-            return jwtAuthentication.getToken().getSubject();
-        }
-        return authentication.getName();
-    }
-
-    private static boolean hasRole(Authentication authentication, String role) {
-        return authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority -> authority.equals("ROLE_" + role));
     }
 }

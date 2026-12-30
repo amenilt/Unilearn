@@ -12,8 +12,6 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,9 +41,9 @@ public class CourseContentController {
     ) {
         return courseContentService.findChapters(
                 courseId,
-                userId(authentication),
-                hasRole(authentication, "TEACHER"),
-                hasRole(authentication, "ADMIN")
+                CurrentUser.id(authentication),
+                CurrentUser.hasRole(authentication, "TEACHER"),
+                CurrentUser.hasRole(authentication, "ADMIN")
         );
     }
 
@@ -60,8 +58,8 @@ public class CourseContentController {
         ChapterResponse response = courseContentService.createChapter(
                 courseId,
                 request,
-                userId(authentication),
-                hasRole(authentication, "ADMIN")
+                CurrentUser.id(authentication),
+                CurrentUser.hasRole(authentication, "ADMIN")
         );
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{chapterId}")
@@ -81,26 +79,13 @@ public class CourseContentController {
         LessonResponse response = courseContentService.createLesson(
                 chapterId,
                 request,
-                userId(authentication),
-                hasRole(authentication, "ADMIN")
+                CurrentUser.id(authentication),
+                CurrentUser.hasRole(authentication, "ADMIN")
         );
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{lessonId}")
                 .buildAndExpand(response.id())
                 .toUri();
         return ResponseEntity.created(location).body(response);
-    }
-
-    private static String userId(Authentication authentication) {
-        if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
-            return jwtAuthentication.getToken().getSubject();
-        }
-        return authentication.getName();
-    }
-
-    private static boolean hasRole(Authentication authentication, String role) {
-        return authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority -> authority.equals("ROLE_" + role));
     }
 }

@@ -1,7 +1,4 @@
 spring:
-  cloud:
-    config:
-      enabled: false
   datasource:
     url: jdbc:h2:mem:ms1-courses-test;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
     username: sa

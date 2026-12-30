@@ -15,7 +15,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = {
-        "spring.cloud.config.enabled=false",
         "spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver",
         "spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:8180/realms/unilearn",
         "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:8180/realms/unilearn/protocol/openid-connect/certs",

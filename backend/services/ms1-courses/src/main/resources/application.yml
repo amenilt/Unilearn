@@ -1,14 +1,51 @@
+# MS1 Courses. Every value can be overridden by an environment variable (see Backend/docker-compose.yml).
 server:
   port: ${SERVER_PORT:8081}
 
 spring:
   application:
-    name: ms1-courses
-  config:
-    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+    name: ms1-cours   # Eureka name used by the Gateway and by MS3 (OpenFeign): do not change
+  datasource:
+    url: jdbc:mysql://${MS1_DB_HOST:localhost}:${MS1_DB_PORT:3306}/${MS1_DB_NAME:unilearn_courses}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC
+    username: ${MS1_DB_USER:root}
+    password: ${MS1_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # tables are created by Flyway (db/migration)
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:8180/realms/unilearn/protocol/openid-connect/certs
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        "[http.server.requests]": true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+unilearn:
+  demo-data: ${MS1_DEMO_DATA:false}
