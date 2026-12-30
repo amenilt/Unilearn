@@ -4,7 +4,7 @@ import { DatePipe, JsonPipe } from '@angular/common';
 import { AuthService } from './auth.service';
 import { ApiService } from './api.service';
 
-type Tab = 'claims' | 'new' | 'manage' | 'duels';
+type Tab = 'claims' | 'new' | 'manage' | 'duels' | 'cours' | 'quiz' | 'forum';
 
 @Component({
   selector: 'app-root',
@@ -38,6 +38,10 @@ type Tab = 'claims' | 'new' | 'manage' | 'duels';
       <button [class.on]="tab() === 'manage'" (click)="open('manage')">Traiter (enseignant)</button>
     }
     <button [class.on]="tab() === 'duels'" (click)="open('duels')">Duels et badges</button>
+    <!-- Onglets de l'equipe : chacun remplace le contenu de SON onglet (voir GUIDE-INTEGRATION.md) -->
+    <button [class.on]="tab() === 'cours'" (click)="open('cours')">Cours (MS1)</button>
+    <button [class.on]="tab() === 'quiz'" (click)="open('quiz')">Quiz (MS2)</button>
+    <button [class.on]="tab() === 'forum'" (click)="open('forum')">Forum (MS4)</button>
   </nav>
   @if (error()) { <p class="error">{{ error() }}</p> }
   @if (info()) { <p class="ok">{{ info() }}</p> }
@@ -108,6 +112,22 @@ type Tab = 'claims' | 'new' | 'manage' | 'duels';
       <ul>@for (n of notifications(); track n.id) { <li>{{ n.message }}</li> } @empty { <li class="muted">Aucune</li> }</ul>
     </section>
   }
+
+  <!-- ===== Places reservees pour l'equipe : page simple, a enrichir par chaque proprietaire ===== -->
+  @if (tab() === 'cours' || tab() === 'quiz' || tab() === 'forum') {
+    <section class="card">
+      <h2>{{ teamTitle() }} <small>via la Gateway : {{ teamUrl() }}</small></h2>
+      @if (teamDown()) {
+        <p class="muted">Service pas encore branche (la Gateway repond 503). Il apparaitra ici des qu'il sera inscrit dans Eureka.</p>
+      }
+      @for (it of teamItems(); track $index) {
+        <article class="claim">
+          <div><b>#{{ it.id }} {{ it.title ?? it.name ?? it.subject ?? '' }}</b></div>
+          @if (it.description || it.content) { <div class="muted">{{ it.description ?? it.content }}</div> }
+        </article>
+      } @empty { @if (!teamDown()) { <p class="muted">Aucun element pour le moment.</p> } }
+    </section>
+  }
 }
 `,
 })
@@ -130,6 +150,15 @@ export class AppComponent {
   leaderboard = signal<any[]>([]);
   notifications = signal<any[]>([]);
   profile = signal<any>(null);
+  teamItems = signal<any[]>([]);
+  teamDown = signal(false);
+  teamTitle = signal('');
+  teamUrl = signal('');
+  private readonly teamPages: Record<string, { title: string; url: string }> = {
+    cours: { title: 'Cours (MS1 - Ayoub)', url: '/api/courses' },
+    quiz: { title: 'Quiz (MS2 - Ameni)', url: '/api/quizzes' },
+    forum: { title: 'Forum (MS4 - Akrem)', url: '/api/forum/questions' },
+  };
 
   constructor() {
     if (this.auth.token()) this.open('claims');
@@ -165,6 +194,17 @@ export class AppComponent {
       this.api.badges(me).subscribe({ next: (b) => this.badges.set(b), error: (e) => this.fail(e) });
       this.api.leaderboard().subscribe({ next: (l) => this.leaderboard.set(l), error: (e) => this.fail(e) });
       this.api.notifications(me).subscribe({ next: (n) => this.notifications.set(n), error: (e) => this.fail(e) });
+    }
+    const page = this.teamPages[tab];
+    if (page) {
+      this.teamTitle.set(page.title);
+      this.teamUrl.set(page.url);
+      this.teamItems.set([]);
+      this.teamDown.set(false);
+      this.api.list(page.url).subscribe({
+        next: (r) => this.teamItems.set(Array.isArray(r) ? r : (r?.content ?? [r])),
+        error: (e) => (e?.status === 503 ? this.teamDown.set(true) : this.fail(e)),
+      });
     }
   }
 

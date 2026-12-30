@@ -28,4 +28,8 @@ export class ApiService {
   badges(userId: string) { return this.http.get<any[]>(`/api/badges/${userId}`); }
   notifications(userId: string) { return this.http.get<any[]>(`/api/notifications/${userId}`); }
   profile(userId: string) { return this.http.get<any>(`/api/players/${userId}/profile`); }
+
+  // Equipe : MS1 /api/courses, MS2 /api/quizzes, MS4 /api/forum/questions (toujours via la Gateway).
+  // Chaque coequipier peut ajouter ici ses propres methodes (creer un quiz, repondre au forum...).
+  list(url: string) { return this.http.get<any>(url); }
 }
