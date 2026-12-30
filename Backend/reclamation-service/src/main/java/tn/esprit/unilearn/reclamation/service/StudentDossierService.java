@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.unilearn.reclamation.client.ForumClient;
 import tn.esprit.unilearn.reclamation.client.QuizClient;
-import tn.esprit.unilearn.reclamation.dto.remote.AttemptDto;
+import tn.esprit.unilearn.reclamation.dto.remote.StudentResultDto;
 import tn.esprit.unilearn.reclamation.dto.remote.CourseDto;
 import tn.esprit.unilearn.reclamation.dto.remote.ForumQuestionDto;
 import tn.esprit.unilearn.reclamation.dto.remote.QuizDto;
@@ -70,10 +70,12 @@ public class StudentDossierService {
             int taken = 0, passed = 0;
             double sumPercent = 0;
             List<QuizDto> quizzes = quizClient.findByCourse(courseId);
+            // un seul appel a MS2 pour toutes les tentatives de l'etudiant
+            List<StudentResultDto> attemptsOfStudent = quizClient.resultsOfStudent(studentId);
             for (QuizDto q : quizzes) {
-                Optional<AttemptDto> a = quizClient.results(q.id()).stream()
-                        .filter(x -> x.studentId().equals(studentId))
-                        .max(Comparator.comparing(AttemptDto::date));
+                Optional<StudentResultDto> a = attemptsOfStudent.stream()
+                        .filter(x -> q.id().equals(x.quizId()))
+                        .max(Comparator.comparing(StudentResultDto::date));
                 int max = q.maxScore();
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("quizId", q.id());
