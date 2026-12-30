@@ -1,0 +1,9 @@
+# Dockerfile a copier a la racine de votre microservice Spring Boot.
+# Avant : mvn clean package -DskipTests   (le jar est cree dans target/)
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY target/*.jar app.jar
+RUN mkdir -p /app/logs
+# remplacez par le port de votre service (voir GUIDE-INTEGRATION.md)
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]
