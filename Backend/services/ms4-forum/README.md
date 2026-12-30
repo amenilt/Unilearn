@@ -13,12 +13,15 @@ Microservice **Forum Q&A** de la plateforme UniLearn. Les étudiants posent des 
 - `Dockerfile` du modèle d'équipe (`EXPOSE 8084`) ; service `ms4-forum` dans `Backend/docker-compose.yml` (profil `equipe`).
 - Gateway 8090 : `/api/forum/questions/**` et `/api/forum/answers/**` → `lb://ms4-forum` (réécrits en `/api/...`).
 - Sécurité : interrupteur `unilearn.security.enabled` (`UNILEARN_SECURITY_ENABLED`, `false` en local, `true` dans le compose). Rôles du realm `unilearn` : STUDENT pose, répond, vote ; TEACHER accepte une réponse ; ADMIN supprime. L'auteur est lu dans le jeton (`preferred_username`).
-- RabbitMQ : chaque nouvelle question publie `forum.question.created` sur l'exchange topic `unilearn.events` (jeton transmis dans l'en-tête `Authorization`). L'appel Feign vers notification-service est désactivé ici (`FORUM_NOTIFICATIONS_ENABLED=false`) : MS5 gère `/api/notifications`.
+- RabbitMQ (JSON, exchange topic `unilearn.events`, jeton transmis dans l'en-tête `Authorization`) :
+  - `forum.question.created` `{ questionId, courseId, authorId, title, message, at }` à chaque nouvelle question ;
+  - `forum.answer.accepted` `{ questionId, answerId, authorId, acceptedBy, courseId, at }` quand un enseignant accepte une réponse. MS5 donne alors +5 points et le badge « Bon samaritain » à l'auteur de la réponse.
+  L'appel Feign vers notification-service est désactivé ici (`FORUM_NOTIFICATIONS_ENABLED=false`) : MS5 gère `/api/notifications`.
 - MS3 (réclamations) appelle `GET /api/questions/{id}` et `GET /api/questions` en transmettant le jeton (`FeignAuthConfig`).
 - Front : onglet « Forum (MS4) » (poser, répondre, voter, accepter, supprimer).
 - Prometheus : job `ms4-forum` (`/actuator/prometheus`).
 
-Tests réalisés via la Gateway avec les comptes de l'équipe (etu-001, ens-010, admin) : 401 sans jeton, liste 200, création 201 (auteur = etu-001), réponse 201, vote 200, accepter 403 pour STUDENT et 200 pour TEACHER, supprimer 403 pour STUDENT et 204 pour ADMIN, message `forum.question.created` reçu sur `unilearn.events`.
+Tests réalisés via la Gateway avec les comptes de l'équipe (etu-001, ens-010, admin) : 401 sans jeton, liste 200, création 201 (auteur = etu-001), réponse 201, vote 200, accepter 403 pour STUDENT et 200 pour TEACHER, supprimer 403 pour STUDENT et 204 pour ADMIN, messages `forum.question.created` et `forum.answer.accepted` reçus par MS5, badge BON_SAMARITAIN attribué à etu-001.
 
 ## Technologies
 
