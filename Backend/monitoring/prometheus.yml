@@ -19,6 +19,10 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs: [{ targets: ["ms-etudiants:8082"] }]
 
+  - job_name: ms2-quiz
+    metrics_path: /actuator/prometheus
+    static_configs: [{ targets: ["ms2-quiz:8086"] }]
+
   - job_name: ms4-forum
     metrics_path: /actuator/prometheus
     static_configs: [{ targets: ["ms4-forum:8084"] }]

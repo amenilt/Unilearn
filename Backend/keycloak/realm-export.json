@@ -49,6 +49,12 @@
       "realmRoles": ["STUDENT"]
     },
     {
+      "username": "etu-003", "enabled": true, "emailVerified": true,
+      "firstName": "Etudiant", "lastName": "Trois", "email": "etu-003@esprit.tn",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "realmRoles": ["STUDENT"]
+    },
+    {
       "username": "ens-010", "enabled": true, "emailVerified": true,
       "firstName": "Enseignant", "lastName": "Cours1", "email": "ens-010@esprit.tn",
       "credentials": [{ "type": "password", "value": "password", "temporary": false }],
