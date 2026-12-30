@@ -21,7 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -92,6 +94,17 @@ class ForumServiceTest {
         assertThat(result.getAnswers().get(0).isAccepted()).isTrue();
     }
 
+    @Test
+    void acceptAnswerPublishesAnswerAcceptedEvent() {
+        Question q = questionWithAnswer();
+        var answer = q.getAnswers().get(0);
+
+        service.accept(answer.getId());
+
+        // contrat forum.answer.accepted : authorId = auteur de la reponse (badge MS5)
+        verify(producer).reponseAcceptee(argThat(x -> x == q), eq(answer), isNull());
+    }
+
     private Question questionWithAnswer() {
         Question q = new Question();
         q.setId("q1");
@@ -107,7 +120,7 @@ class ForumServiceTest {
     void createQuestionPublishesRabbitMessage() {
         service.createQuestion(new QuestionRequest(3L, "student-1", "Eureka ?", "Corps", List.of()));
 
-        verify(producer).envoyerNotification(contains("Nouvelle question sur le forum : Eureka ?"));
+        verify(producer).questionCreee(argThat(q -> "Eureka ?".equals(q.getTitle())));
     }
 
     // ===== Chapitre 6 : OpenFeign =====

@@ -12,6 +12,7 @@ import com.unilearn.ms4.forum.exception.ConflictException;
 import com.unilearn.ms4.forum.exception.ResourceNotFoundException;
 import com.unilearn.ms4.forum.messaging.ForumEventProducer;
 import com.unilearn.ms4.forum.repository.QuestionRepository;
+import com.unilearn.ms4.forum.security.CurrentUser;
 
 import java.time.Instant;
 import java.util.List;
@@ -47,9 +48,7 @@ public class ForumService {
         // 1. Sauvegarde dans MongoDB
         Question saved = repository.save(q);
         // 2. Publication asynchrone dans RabbitMQ (notification-service la consomme)
-        String message = "Nouvelle question sur le forum : " + saved.getTitle()
-                + " (cours " + saved.getCourseId() + ")";
-        forumEventProducer.envoyerNotification(message);
+        forumEventProducer.questionCreee(saved);
         // 3. Reponse REST habituelle
         return saved;
     }
@@ -141,7 +140,11 @@ public class ForumService {
         Question q = questionOfAnswer(answerId);
         q.getAnswers().forEach(a -> a.setAccepted(a.getId().equals(answerId)));
         q.setSolved(true);
-        return repository.save(q);
+        Question saved = repository.save(q);
+        // Evenement forum.answer.accepted -> MS5 (+5 points et badge "Bon samaritain" pour l'auteur de la reponse)
+        saved.findAnswer(answerId).ifPresent(a ->
+                forumEventProducer.reponseAcceptee(saved, a, CurrentUser.username().orElse(null)));
+        return saved;
     }
 
     private Question questionOfAnswer(String answerId) {

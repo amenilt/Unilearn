@@ -98,6 +98,7 @@ forum:
     # RabbitMQ de l'equipe : exchange topic "unilearn.events", routing key <service>.<evenement>
     exchange: ${FORUM_EVENTS_EXCHANGE:unilearn.events}
     question-created-key: ${FORUM_EVENTS_QUESTION_KEY:forum.question.created}
+    answer-accepted-key: ${FORUM_EVENTS_ANSWER_ACCEPTED_KEY:forum.answer.accepted}
   notifications:
     # appel OpenFeign vers notification-service (Chapitre 6) : service absent de la plateforme commune
     enabled: ${FORUM_NOTIFICATIONS_ENABLED:false}
