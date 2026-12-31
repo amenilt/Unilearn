@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from pamqp.commands import Basic
 
+from app.api.async_analysis import get_async_course_catalog
 from app.core.config import Settings
 from app.core.security import get_current_user
 from app.db.base import Base
@@ -416,9 +417,20 @@ class _PublishingBroker:
         self.messages.append(message)
 
 
+class _EnrolledCatalog:
+    def list_enrolled_course_ids(self, access_token: str) -> set[int]:
+        assert access_token == "test-token"
+        return {101}
+
+
+def _use_enrolled_catalog(client) -> None:
+    client.app.dependency_overrides[get_async_course_catalog] = lambda: _EnrolledCatalog()
+
+
 def test_async_api_persists_submission_and_returns_polling_location(client) -> None:
     broker = _PublishingBroker()
     client.app.state.async_task_broker = broker
+    _use_enrolled_catalog(client)
 
     response = client.post(
         "/api/v1/analysis/tasks/comprehensive",
@@ -440,6 +452,7 @@ def test_async_api_persists_submission_and_returns_polling_location(client) -> N
 
 def test_async_api_marks_task_failed_when_publish_is_unavailable(client) -> None:
     client.app.state.async_task_broker = _PublishingBroker(fail=True)
+    _use_enrolled_catalog(client)
 
     response = client.post(
         "/api/v1/analysis/tasks/performance",
@@ -462,6 +475,7 @@ def test_async_api_rejects_empty_results(client) -> None:
 def test_async_task_status_is_private_to_the_submitting_student(client) -> None:
     broker = _PublishingBroker()
     client.app.state.async_task_broker = broker
+    _use_enrolled_catalog(client)
     response = client.post(
         "/api/v1/analysis/tasks/performance",
         json={"results": PERFORMANCE_RESULTS},

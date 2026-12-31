@@ -1,5 +1,7 @@
 # Rapport technique — Homework Communication Synchrone et Asynchrone
 
+> **Document historique (passes antérieures).** Voir `MS6_FINAL_VALIDATION_REPORT.md` pour la validation finale du 2026-12-31 : suite `94 passed, 0 failed, 0 skipped in 2.01s`, image Docker reconstruite et testée, readiness DB/RabbitMQ `ok`, auth Keycloak/profil/Swagger via Gateway validés live, MS1/MS2 live toujours bloqués (et hors périmètre). Depuis ce rapport, MS6 appelle aussi MS2 (`/api/quizzes/insights/me`) et expose cinq types de tâches asynchrones (`performance`, `failure_risk`, `comprehensive`, `course_progress`, `study_plan`).
+
 **Périmètre exécuté :** MS6 AI uniquement. Aucun microservice n’a été créé et MS1 n’a pas été modifié.  
 **Branche observée :** `sync/unify-main`.  
 **Source Blackboard :** la page du devoir disponible dans le cours Web Distribuées. Elle demande notamment des fonctionnalités synchrones vers un microservice, des interactions synchrones avec au moins deux microservices, trois fonctionnalités asynchrones métier et, au niveau groupe, l’intégration du microservice partagé avec les services Spring. Aucun document joint au devoir n’était visible lors de la consultation précédente. Cette implémentation ne prétend donc pas couvrir des consignes présentes dans des pièces jointes non accessibles.

@@ -1,5 +1,7 @@
 # MS6 Final Mission Addendum — 2026-12-31
 
+> **Historical snapshot (earlier attempt on 2026-12-31).** Later the same day, Docker, the rebuilt MS6 image, real Keycloak JWTs, PostgreSQL, RabbitMQ readiness and live Gateway Swagger/auth were validated. The verified baseline was `11 failed, 83 passed`, corrected to `94 passed, 0 failed, 0 skipped in 2.01s`. See `MS6_FINAL_VALIDATION_REPORT.md` for current evidence; statements below about Docker/Gateway being unavailable describe the earlier attempt only.
+
 ## Scope and status
 
 This addendum records the additional MS6 review and validation performed on 2026-12-31. The repository was on branch `sync/unify-main` and already contained staged, unstaged, and untracked work across the checkout. That work was preserved. No commit or push was made.
