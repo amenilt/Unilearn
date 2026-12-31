@@ -1,11 +1,11 @@
 # =====================================================================================
-#  UniLearn - Mohamed Rhouma (MS3 Reclamations) : application multi-conteneurs
+#  UniLearn - plateforme commune de l'equipe (MS1 Cours, MS2 Quiz, MS3 Reclamations, MS4 Forum, MS5 Duels)
 #  Lancer :  docker compose up -d --build        Arreter :  docker compose down
 #
 #  Ordre de demarrage (depends_on + healthcheck) :
 #   1) bases de donnees + RabbitMQ + Keycloak + Eureka   (attendus "healthy")
 #   2) fournisseurs MS1-COURS et MS-ETUDIANTS
-#   3) MS3 Reclamations et MS5 Duels
+#   3) MS2 Quiz, MS3 Reclamations, MS4 Forum et MS5 Duels
 #   4) API Gateway                    5) front Angular
 #  Un seul reseau : unilearn-net (les conteneurs se trouvent par leur nom : eureka, ms3...).
 #  Chaque conteneur a son volume Docker (donnees des bases, logs des microservices).
@@ -155,13 +155,10 @@ services:
       <<: *spring-health
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8082"]
 
-  # ---------------------------------------------------------------- EQUIPE : places reservees
-  # Services des coequipiers, dans le profil "equipe" (voir Documentation/Integration/GUIDE-INTEGRATION.md).
-  #   docker compose up -d                     -> plateforme + MS1/MS3/MS5 (marche deja)
-  #   docker compose --profile equipe up -d    -> + MS2 Quiz et MS4 Forum
-  # Quand tout le monde a fusionne sa partie, on supprime les lignes "profiles" : un seul "up" lance tout.
+  # ---------------------------------------------------------------- EQUIPE : MS2 Quiz (Ameni) et MS4 Forum (Akrem)
+  # Integres dans la plateforme commune (PR #3, #4, #5) : un seul "docker compose up -d" lance tout.
+  # Voir Documentation/Integration/GUIDE-INTEGRATION.md.
   postgres-quiz:                 # base de MS2 Quiz (Ameni)
-    profiles: [equipe]
     image: postgres:16-alpine
     container_name: unilearn-postgres-quiz
     environment: { POSTGRES_DB: quiz_db, POSTGRES_USER: quiz_user, POSTGRES_PASSWORD: quiz_dev_password }
@@ -173,7 +170,6 @@ services:
       retries: 20
 
   ms2-quiz:                      # MS2 Quiz (Ameni) - dossier Backend/quiz-service, nom Eureka ms2-quiz
-    profiles: [equipe]
     build: ./quiz-service
     image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-quiz:1.0
     container_name: unilearn-ms2-quiz
@@ -206,7 +202,6 @@ services:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8086"]
 
   mongo-forum:                   # base de MS4 Forum (Akrem)
-    profiles: [equipe]
     image: mongo:7
     container_name: unilearn-mongo-forum
     volumes: [mongo-forum-data:/data/db]
@@ -217,7 +212,6 @@ services:
       retries: 20
 
   ms4-forum:                     # MS4 Forum (Akrem) - dossier Backend/services/ms4-forum, nom Eureka ms4-forum
-    profiles: [equipe]
     build: ./services/ms4-forum
     image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-forum:1.0
     container_name: unilearn-ms4-forum
