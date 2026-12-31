@@ -8,21 +8,24 @@
 
 ```powershell
 cd Backend
-docker compose up -d --build                      # plateforme + MS1, MS3, MS5, front
-docker compose --profile equipe up -d --build     # + MS2 Quiz et MS4 Forum
+docker compose up -d --build      # toute l'application : 19 conteneurs (MS1 a MS5, bases, Eureka, Gateway, Keycloak, RabbitMQ, front, monitoring)
+docker compose down               # arreter (les donnees restent dans les volumes)
 ```
+(Avant `--build`, construire les jars : `mvn clean package -DskipTests` dans chaque service Java ;
+MS2 Quiz est en Java 25.) Test de bout en bout : `powershell -File Documentation/Integration/test-equipe.ps1`.
 
 | Outil | Adresse | Identifiants |
 | --- | --- | --- |
 | Front | http://localhost:4300 | `etu-001`, `etu-002`, `etu-003` / `password` (STUDENT), `ens-010` / `password` (TEACHER), `admin` / `admin` |
 | Eureka | http://localhost:8761 | — |
-| Gateway + Swagger | http://localhost:8090/swagger-ui.html | bouton **Authorize** (jeton) |
+| Gateway + Swagger | http://localhost:8090/swagger-ui.html (MS2, MS3, MS4, MS5) | bouton **Authorize** (jeton) |
 | Keycloak | http://localhost:8180 | `admin` / `admin` (realm `unilearn`) |
 | RabbitMQ | http://localhost:15672 | `guest` / `guest` |
 | Grafana / Prometheus | http://localhost:3000 / :9090 | `admin` / `admin` |
 
-Quand tout le monde a fusionné sa partie, on supprime les lignes `profiles: [equipe]` du compose :
-un seul `docker compose up` lance alors toute l'application.
+MS2 (Ameni) et MS4 (Akrem) sont fusionnés (PR #3, #4, #5) : il n'y a plus de profil `equipe`,
+un seul `docker compose up` lance toute l'application. MS1 tourne encore en version de test
+(`ms1-cours-test`) en attendant le vrai MS1 d'Ayoub.
 
 ## 2. La règle d'or : tout passe par la Gateway
 
