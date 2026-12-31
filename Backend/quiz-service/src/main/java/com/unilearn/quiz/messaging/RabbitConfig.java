@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Declaration RabbitMQ de MS2 : l'exchange partage, les deux files que MS2 consomme
+ * Declaration RabbitMQ de MS2 : l'exchange partage, les files que MS2 consomme
  * et le convertisseur JSON des messages publies.
  */
 @Configuration
@@ -30,7 +30,10 @@ public class RabbitConfig {
         Queue claimResolved = QueueBuilder.durable(MessagingNames.QUEUE_CLAIM_RESOLVED).build();
         Binding b1 = BindingBuilder.bind(courseArchived).to(unilearnExchange).with(MessagingNames.COURSE_ARCHIVED);
         Binding b2 = BindingBuilder.bind(claimResolved).to(unilearnExchange).with(MessagingNames.CLAIM_RESOLVED);
-        return new Declarables(courseArchived, claimResolved, b1, b2);
+        Queue claimStatusChanged = QueueBuilder.durable(MessagingNames.QUEUE_CLAIM_STATUS_CHANGED).build();
+        Binding b3 = BindingBuilder.bind(claimStatusChanged).to(unilearnExchange)
+                .with(MessagingNames.CLAIM_STATUS_CHANGED);
+        return new Declarables(courseArchived, claimResolved, claimStatusChanged, b1, b2, b3);
     }
 
     /** Les evenements publies partent en JSON (dates ISO-8601 grace a l'ObjectMapper de Spring). */

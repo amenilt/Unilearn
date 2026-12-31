@@ -75,6 +75,22 @@ class DisputeServiceTest {
     }
 
     @Test
+    void ms3ConflictBecomes409NotUnavailable() {
+        when(attemptRepository.findById(5L)).thenReturn(Optional.of(attempt(2)));
+        when(disputeRepository.existsByAttemptId(5L)).thenReturn(false);
+        when(coursClient.findById(1L)).thenReturn(QuizServiceTest.course(1L, "PUBLISHED"));
+        feign.Request feignRequest = feign.Request.create(feign.Request.HttpMethod.POST,
+                "http://ms3-reclamations/api/claims", java.util.Map.of(), null, null, null);
+        when(reclamationClient.create(any())).thenThrow(new feign.FeignException.Conflict(
+                "reclamation COURSE deja ouverte", feignRequest, null, java.util.Map.of()));
+
+        ConflictException conflict = assertThrows(ConflictException.class,
+                () -> service.create(5L, new DisputeRequest("etu-001", "La question 2 etait ambigue")));
+        assertTrue(conflict.getMessage().contains("MS3"));
+        verify(disputeRepository, never()).save(any());
+    }
+
+    @Test
     void onlyTheAuthorCanDispute() {
         when(attemptRepository.findById(5L)).thenReturn(Optional.of(attempt(2)));
         assertThrows(ForbiddenException.class,

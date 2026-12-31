@@ -59,13 +59,30 @@ public class GlobalExceptionHandler {
     /** Réponse JSON illisible pour le DTO : 502 Bad Gateway. */
     @ExceptionHandler(DecodeException.class)
     public ResponseEntity<ApiError> handleDecode(DecodeException exception, HttpServletRequest request) {
-        return error(HttpStatus.BAD_GATEWAY, "Réponse illisible de COURS-SERVICE : " + exception.getMessage(), request);
+        return error(HttpStatus.BAD_GATEWAY, "Réponse illisible du service distant : " + exception.getMessage(), request);
+    }
+
+    /** Le service distant refuse l'operation (regle metier, doublon) : 409 relaye, ce n'est pas une panne. */
+    @ExceptionHandler(FeignException.Conflict.class)
+    public ResponseEntity<ApiError> handleRemoteConflict(FeignException.Conflict exception, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "Operation refusee par " + remoteService(exception), request);
     }
 
     /** Service arrêté, injoignable ou absent d'Eureka : 503 Service Unavailable. */
     @ExceptionHandler({RetryableException.class, FeignException.class})
     public ResponseEntity<ApiError> handleServiceUnavailable(FeignException exception, HttpServletRequest request) {
-        return error(HttpStatus.SERVICE_UNAVAILABLE, "COURS-SERVICE indisponible : " + exception.getMessage(), request);
+        return error(HttpStatus.SERVICE_UNAVAILABLE, remoteService(exception) + " indisponible : " + exception.getMessage(),
+                request);
+    }
+
+    /** Nom du service appele, lu dans l'URL Feign (http://ms3-reclamations/api/claims -> MS3-RECLAMATIONS). */
+    static String remoteService(FeignException exception) {
+        try {
+            String host = java.net.URI.create(exception.request().url()).getHost();
+            return host == null ? "Le service distant" : host.toUpperCase(java.util.Locale.ROOT);
+        } catch (RuntimeException unreadable) {
+            return "Le service distant";
+        }
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, IllegalArgumentException.class,

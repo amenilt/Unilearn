@@ -31,4 +31,22 @@ public class ClaimEventsListener {
         log.info("[RabbitMQ] {} recu pour la reclamation {} ({}) : {}",
                 MessagingNames.CLAIM_RESOLVED, event.claimId(), event.status(), outcome);
     }
+
+    /**
+     * Meme decision, a partir de l'evenement que MS3 publie reellement dans la plateforme :
+     * claim.status.changed. Seuls les statuts finaux (RESOLVED, REJECTED) sont appliques ;
+     * OPEN -> IN_PROGRESS est ignore. Le message de MS3 n'a pas de jeton : il est traite sans identite.
+     */
+    @RabbitListener(queues = MessagingNames.QUEUE_CLAIM_STATUS_CHANGED)
+    public void onClaimStatusChanged(Message message) {
+        ClaimStatusChangedEvent event = reader.read(message, ClaimStatusChangedEvent.class);
+        String newStatus = event.newStatus() == null ? "" : event.newStatus().toUpperCase();
+        String outcome = switch (newStatus) {
+            case "RESOLVED", "REJECTED" -> disputeService.applyClaimDecision(
+                    new ClaimResolvedEvent(event.claimId(), newStatus, null, null));
+            default -> "ignore (statut " + event.newStatus() + " non final)";
+        };
+        log.info("[RabbitMQ] {} recu pour la reclamation {} ({} -> {}) : {}", MessagingNames.CLAIM_STATUS_CHANGED,
+                event.claimId(), event.oldStatus(), event.newStatus(), outcome);
+    }
 }

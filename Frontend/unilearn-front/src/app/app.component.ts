@@ -165,7 +165,104 @@ type Tab = 'claims' | 'new' | 'manage' | 'duels' | 'cours' | 'quiz' | 'forum';
     </section>
   }
 
-  @if (tab() === 'cours' || tab() === 'quiz') {
+  <!-- ===== MS2 Quiz (Ameni) : tout passe par la Gateway (/api/quizzes, /api/attempts, /api/disputes) ===== -->
+  @if (tab() === 'quiz') {
+    <section class="card">
+      <h2>Quiz <small>MS2 via la Gateway : /api/quizzes</small></h2>
+      @if (quizDown()) {
+        <p class="muted">MS2 Quiz n'est pas encore branche (la Gateway repond 503).</p>
+      } @else {
+        @if (auth.hasRole('TEACHER') || auth.hasRole('ADMIN')) {
+          <h3>Creer un quiz <small>MS2 verifie le cours dans MS1 (Feign) : publie -> 201, ferme -> 409</small></h3>
+          <form (ngSubmit)="createQuiz()">
+            <div class="row">
+              <label class="narrow">Cours (id) <input type="number" name="qCourse" min="1" [(ngModel)]="newQuiz.courseId"></label>
+              <label class="grow">Titre <input name="qTitle" [(ngModel)]="newQuiz.title" placeholder="Ex. Bases de Spring"></label>
+              <label class="narrow">Duree (min) <input type="number" name="qDuration" min="1" [(ngModel)]="newQuiz.duration"></label>
+            </div>
+            @for (q of newQuiz.questions; track $index; let qi = $index) {
+              <fieldset class="claim">
+                <label>Question {{ qi + 1 }} <input [name]="'qText' + qi" [(ngModel)]="q.text"></label>
+                <div class="row">
+                  @for (o of q.options; track $index; let oi = $index) {
+                    <label class="grow">Option {{ oi + 1 }} <input [name]="'qOpt' + qi + '-' + oi" [(ngModel)]="q.options[oi]"></label>
+                  }
+                  <label class="narrow">Bonne option
+                    <select [name]="'qOk' + qi" [(ngModel)]="q.correct">
+                      @for (o of q.options; track $index; let oi = $index) { <option [ngValue]="oi">{{ oi + 1 }}</option> }
+                    </select></label>
+                  <label class="narrow">Points <input type="number" min="1" [name]="'qPts' + qi" [(ngModel)]="q.points"></label>
+                </div>
+              </fieldset>
+            }
+            <button type="button" class="ghost small" (click)="addQuizQuestion()">+ Question</button>
+            <button type="submit" [disabled]="busy()">Creer le quiz</button>
+          </form>
+        }
+
+        <h3>Quiz disponibles</h3>
+        @for (z of quizList(); track z.id) {
+          <article class="claim">
+            <div><b>#{{ z.id }} {{ z.title }}</b> <span class="pill">cours {{ z.courseId }}</span>
+              <span class="pill">{{ z.questions?.length || 0 }} question(s)</span> <span class="pill">{{ z.duration }} min</span></div>
+            <div class="actions">
+              @if (auth.hasRole('STUDENT')) { <button class="small" (click)="startQuiz(z)">Passer le quiz</button> }
+              @if (auth.hasRole('TEACHER') || auth.hasRole('ADMIN')) {
+                <button class="small ghost" (click)="showQuizResults(z.id)">Resultats</button>
+                <button class="small ghost" (click)="showQuizReport(z.id)">Rapport (MS1 + MS3 + MS4)</button>
+              }
+            </div>
+            @if (playing()?.id === z.id) {
+              <form (ngSubmit)="submitQuiz()">
+                @for (q of z.questions; track q.id) {
+                  <div class="answer"><b>{{ q.text }}</b> <span class="pill">{{ q.points }} pt(s)</span>
+                    @for (o of q.options; track o.id) {
+                      <label class="choice"><input type="radio" [name]="'ans' + q.id" [value]="o.id" [(ngModel)]="answers[q.id]"> {{ o.text }}</label>
+                    }
+                  </div>
+                }
+                <button type="submit" [disabled]="busy()">Envoyer mes reponses</button>
+                <button type="button" class="ghost small" (click)="playing.set(null)">Annuler</button>
+              </form>
+            }
+          </article>
+        } @empty { <p class="muted">Aucun quiz pour le moment.</p> }
+
+        @if (quizResultsOf()) {
+          <h3>Resultats du quiz #{{ quizResultsOf() }}</h3>
+          <ul>@for (r of quizResults(); track r.id) { <li>{{ r.studentId }} : {{ r.score }} pt(s) · {{ r.date | date:'short' }}</li> }
+            @empty { <li class="muted">Aucune tentative.</li> }</ul>
+        }
+        @if (quizReport()) { <h3>Rapport</h3><pre>{{ quizReport() | json }}</pre> }
+
+        @if (auth.hasRole('STUDENT')) {
+          <h3>Mes resultats</h3>
+          @for (r of myResults(); track r.attemptId) {
+            <article class="claim">
+              <div><b>{{ r.quizTitle }}</b> · {{ r.score }}/{{ r.maxScore }}
+                <span class="pill" [class.st-RESOLVED]="r.passed" [class.st-REJECTED]="!r.passed">{{ r.passed ? 'reussi' : 'echoue' }}</span>
+                <span class="muted">{{ r.date | date:'short' }}</span></div>
+              @if (disputing() === r.attemptId) {
+                <form class="inline" (ngSubmit)="disputeAttempt(r.attemptId)">
+                  <input name="disputeReason" [(ngModel)]="disputeReason" placeholder="Motif (10 caracteres minimum)">
+                  <button [disabled]="busy()">Envoyer</button>
+                </form>
+              } @else {
+                <button class="small ghost" (click)="disputing.set(r.attemptId); disputeReason = ''">Contester la note</button>
+              }
+            </article>
+          } @empty { <p class="muted">Aucune tentative.</p> }
+          <h3>Mes contestations <small>creees dans MS3 ; la decision revient par RabbitMQ</small></h3>
+          <ul>@for (d of myDisputes(); track d.id) {
+              <li>Tentative {{ d.attemptId }} ({{ d.score }}/{{ d.maxScore }}) · reclamation #{{ d.claimId }}
+                <span class="pill st-{{ d.status === 'ACCEPTED' ? 'RESOLVED' : d.status }}">{{ d.status }}</span></li>
+            } @empty { <li class="muted">Aucune contestation.</li> }</ul>
+        }
+      }
+    </section>
+  }
+
+  @if (tab() === 'cours') {
     <section class="card">
       <h2>{{ teamTitle() }} <small>via la Gateway : {{ teamUrl() }}</small></h2>
       @if (teamDown()) {
@@ -207,13 +304,25 @@ export class AppComponent {
   openQuestion = signal<string | null>(null);
   ask = { courseId: 1, title: '', body: '', tags: '' };
   replyText = '';
+  // MS2 Quiz
+  quizList = signal<any[]>([]);
+  quizDown = signal(false);
+  playing = signal<any>(null);
+  answers: Record<number, number> = {};
+  myResults = signal<any[]>([]);
+  myDisputes = signal<any[]>([]);
+  quizResultsOf = signal<number | null>(null);
+  quizResults = signal<any[]>([]);
+  quizReport = signal<any>(null);
+  disputing = signal<number | null>(null);
+  disputeReason = '';
+  newQuiz = this.emptyQuiz();
   teamItems = signal<any[]>([]);
   teamDown = signal(false);
   teamTitle = signal('');
   teamUrl = signal('');
   private readonly teamPages: Record<string, { title: string; url: string }> = {
     cours: { title: 'Cours (MS1 - Ayoub)', url: '/api/courses' },
-    quiz: { title: 'Quiz (MS2 - Ameni)', url: '/api/quizzes' },
   };
 
   constructor() {
@@ -252,6 +361,7 @@ export class AppComponent {
       this.api.notifications(me).subscribe({ next: (n) => this.notifications.set(n), error: (e) => this.fail(e) });
     }
     if (tab === 'forum') this.loadForum();
+    if (tab === 'quiz') this.loadQuiz();
     const page = this.teamPages[tab];
     if (page) {
       this.teamTitle.set(page.title);
@@ -355,6 +465,104 @@ export class AppComponent {
     this.api.deleteQuestion(id).subscribe({
       next: () => { this.loadForum(); this.info.set('Question supprimee'); },
       error: (e) => this.fail(e),
+    });
+  }
+
+  // ===== MS2 Quiz =====
+  private emptyQuiz() {
+    return { courseId: 1, title: '', duration: 10, questions: [this.emptyQuestion()] };
+  }
+
+  private emptyQuestion() { return { text: '', points: 1, options: ['', '', ''], correct: 0 }; }
+
+  private loadQuiz() {
+    const me = this.auth.username();
+    this.quizDown.set(false);
+    this.playing.set(null);
+    this.quizResultsOf.set(null);
+    this.quizReport.set(null);
+    this.api.quizzes().subscribe({
+      next: (q) => this.quizList.set(q),
+      error: (e) => (e?.status === 503 ? this.quizDown.set(true) : this.fail(e)),
+    });
+    if (this.auth.hasRole('STUDENT')) {
+      this.api.myQuizResults(me).subscribe({ next: (r) => this.myResults.set(r), error: (e) => this.fail(e) });
+      this.api.myDisputes(me).subscribe({ next: (d) => this.myDisputes.set(d), error: (e) => this.fail(e) });
+    }
+  }
+
+  addQuizQuestion() { this.newQuiz.questions.push(this.emptyQuestion()); }
+
+  createQuiz() {
+    const q = this.newQuiz;
+    const questions = q.questions
+      .filter((x) => x.text.trim())
+      .map((x) => ({
+        text: x.text.trim(),
+        points: x.points || 1,
+        options: x.options
+          .map((text, i) => ({ text: text.trim(), correct: i === x.correct }))
+          .filter((o) => o.text),
+      }));
+    if (!q.courseId || !q.title.trim() || !questions.length || questions.some((x) => x.options.length < 2)) {
+      this.error.set('Indique le cours, le titre et au moins une question avec deux options');
+      return;
+    }
+    this.busy.set(true);
+    this.api.createQuiz({ courseId: q.courseId, title: q.title.trim(), duration: q.duration || 1, questions }).subscribe({
+      next: (z) => {
+        this.busy.set(false);
+        this.newQuiz = this.emptyQuiz();
+        this.loadQuiz();
+        this.info.set(`Quiz #${z.id} cree (MS2 a verifie le cours ${z.courseId} dans MS1)`);
+      },
+      error: (e) => { this.busy.set(false); this.fail(e); },
+    });
+  }
+
+  startQuiz(z: any) { this.answers = {}; this.playing.set(z); }
+
+  submitQuiz() {
+    const z = this.playing();
+    const answers = (z?.questions ?? [])
+      .filter((q: any) => this.answers[q.id] != null)
+      .map((q: any) => ({ questionId: q.id, optionId: Number(this.answers[q.id]) }));
+    if (!answers.length) { this.error.set('Choisis au moins une reponse'); return; }
+    this.busy.set(true);
+    this.api.submitQuiz(z.id, { studentId: this.auth.username(), answers }).subscribe({
+      next: (a) => {
+        this.busy.set(false);
+        this.loadQuiz();
+        this.info.set(`Quiz envoye : score ${a.score} (MS2 a publie quiz.completed sur RabbitMQ pour MS5)`);
+      },
+      error: (e) => { this.busy.set(false); this.fail(e); },
+    });
+  }
+
+  showQuizResults(quizId: number) {
+    this.quizReport.set(null);
+    this.api.quizResults(quizId).subscribe({
+      next: (r) => { this.quizResultsOf.set(quizId); this.quizResults.set(r); },
+      error: (e) => this.fail(e),
+    });
+  }
+
+  showQuizReport(quizId: number) {
+    this.quizResultsOf.set(null);
+    this.api.quizReport(quizId).subscribe({ next: (r) => this.quizReport.set(r), error: (e) => this.fail(e) });
+  }
+
+  disputeAttempt(attemptId: number) {
+    if (this.disputeReason.trim().length < 10) { this.error.set('Le motif doit contenir au moins 10 caracteres'); return; }
+    this.busy.set(true);
+    this.api.disputeAttempt(attemptId, { studentId: this.auth.username(), reason: this.disputeReason.trim() }).subscribe({
+      next: (d) => {
+        this.busy.set(false);
+        this.disputing.set(null);
+        this.loadQuiz();
+        this.info.set(`Contestation envoyee : reclamation #${d.claimId} creee dans MS3`);
+      },
+      error: (e) => { this.busy.set(false); this.fail(e); },
     });
   }
 
