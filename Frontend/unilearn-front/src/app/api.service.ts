@@ -43,6 +43,20 @@ export class ApiService {
   acceptAnswer(answerId: string) { return this.http.patch<any>(`/api/forum/answers/${answerId}/accept`, {}); }
   deleteQuestion(questionId: string) { return this.http.delete<void>(`/api/forum/questions/${questionId}`); }
 
+  // MS2 Quiz (Ameni) via la Gateway : /api/quizzes, /api/attempts, /api/disputes -> lb://ms2-quiz
+  quizzes() { return this.http.get<any[]>('/api/quizzes'); }
+  createQuiz(body: any) { return this.http.post<any>('/api/quizzes', body); }
+  submitQuiz(quizId: number, body: { studentId: string; answers: { questionId: number; optionId: number }[] }) {
+    return this.http.post<any>(`/api/quizzes/${quizId}/submit`, body);
+  }
+  myQuizResults(studentId: string) { return this.http.get<any[]>('/api/quizzes/results', { params: { studentId } }); }
+  quizResults(quizId: number) { return this.http.get<any[]>(`/api/quizzes/${quizId}/results`); }
+  quizReport(quizId: number) { return this.http.get<any>(`/api/quizzes/${quizId}/report`); }
+  disputeAttempt(attemptId: number, body: { studentId: string; reason: string }) {
+    return this.http.post<any>(`/api/attempts/${attemptId}/disputes`, body);
+  }
+  myDisputes(studentId: string) { return this.http.get<any[]>('/api/disputes', { params: { studentId } }); }
+
   // Equipe : MS1 /api/courses, MS2 /api/quizzes, MS4 /api/forum/questions (toujours via la Gateway).
   // Chaque coequipier peut ajouter ici ses propres methodes (creer un quiz, repondre au forum...).
   list(url: string) { return this.http.get<any>(url); }
