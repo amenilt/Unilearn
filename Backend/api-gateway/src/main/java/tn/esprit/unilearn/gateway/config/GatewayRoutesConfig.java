@@ -55,8 +55,20 @@ public class GatewayRoutesConfig {
                 // Le front appelle /api/forum/questions/... ; la Gateway retire "forum" avant
                 // d'envoyer a MS4 (/api/questions/...). Ainsi "questions" du forum ne se melange
                 // jamais avec les questions de quiz, et le code de MS4 ne change pas.
-                .route("FORUM", r -> r.path("/api/forum/questions/**", "/api/forum/answers/**")
+                // /api/questions et /api/answers (chemins reels de MS4) sont aussi routes : c'est ce
+                // qu'utilise le bouton "Try it out" de la documentation Swagger de MS4.
+                .route("FORUM", r -> r.path("/api/forum/questions/**", "/api/forum/answers/**",
+                                "/api/questions/**", "/api/answers/**")
                         .filters(f -> f.rewritePath("/api/forum/(?<rest>.*)", "/api/${rest}"))
+                        .uri("lb://ms4-forum"))
+                // documentations OpenAPI de MS2 et MS4 pour le portail Swagger unifie.
+                // PreserveHostHeader : springdoc annonce alors http://localhost:8090 comme serveur,
+                // donc "Try it out" passe par la Gateway (avec le jeton).
+                .route("QUIZ-DOCS", r -> r.path("/quiz/v3/api-docs")
+                        .filters(f -> f.rewritePath("/quiz/(?<rest>.*)", "/${rest}").preserveHostHeader())
+                        .uri("lb://ms2-quiz"))
+                .route("FORUM-DOCS", r -> r.path("/forum/v3/api-docs")
+                        .filters(f -> f.rewritePath("/forum/(?<rest>.*)", "/${rest}").preserveHostHeader())
                         .uri("lb://ms4-forum"))
                 // documentation OpenAPI de MS5, exposee sous /duels/v3/api-docs
                 .route("DUELS-DOCS", r -> r.path("/duels/v3/api-docs")
