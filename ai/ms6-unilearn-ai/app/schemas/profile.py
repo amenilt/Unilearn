@@ -11,6 +11,7 @@ class LearningProfileInput(BaseModel):
                 {
                     "interests": ["statistics", "Python", "data analysis"],
                     "goals": ["data visualization", "interpret study results"],
+                    "preferences": ["short lessons", "examples with code"],
                 }
             ]
         },
@@ -18,8 +19,9 @@ class LearningProfileInput(BaseModel):
 
     interests: list[str] = Field(default_factory=list, max_length=30)
     goals: list[str] = Field(default_factory=list, max_length=20)
+    preferences: list[str] = Field(default_factory=list, max_length=20)
 
-    @field_validator("interests", "goals")
+    @field_validator("interests", "goals", "preferences")
     @classmethod
     def clean_terms(cls, values: list[str]) -> list[str]:
         cleaned: list[str] = []
@@ -27,7 +29,7 @@ class LearningProfileInput(BaseModel):
         for value in values:
             term = " ".join(value.split())
             if not term or len(term) > 80:
-                raise ValueError("Each interest or goal must contain 1 to 80 characters")
+                raise ValueError("Each interest, goal, or preference must contain 1 to 80 characters")
             key = term.casefold()
             if key not in seen:
                 cleaned.append(term)
@@ -36,8 +38,23 @@ class LearningProfileInput(BaseModel):
 
 
 class LearningProfileResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
     interests: list[str]
     goals: list[str]
+    preferences: list[str]
     created_at: datetime
     updated_at: datetime
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "examples": [
+                {
+                    "interests": ["statistics", "Python", "data analysis"],
+                    "goals": ["data visualization", "interpret study results"],
+                    "preferences": ["short lessons", "examples with code"],
+                    "created_at": "2026-11-27T10:00:00Z",
+                    "updated_at": "2026-11-27T10:00:00Z",
+                }
+            ]
+        },
+    )

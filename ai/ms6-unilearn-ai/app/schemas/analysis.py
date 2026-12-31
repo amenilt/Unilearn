@@ -1,6 +1,5 @@
 from datetime import datetime
-
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -73,7 +72,7 @@ class PerformanceAnalysisResponse(BaseModel):
                         {"course_id": 101, "course_title": "Introduction to Statistics", "assessment_count": 2, "average_score": 75.0, "latest_score": 82.0},
                         {"course_id": 103, "course_title": "Data Visualization with Python", "assessment_count": 1, "average_score": 91.0, "latest_score": 91.0},
                     ],
-                    "data_note": "Descriptive summary of submitted results; MS6 does not verify or persist these scores.",
+                    "data_note": "Descriptive summary of student-submitted results; MS6 does not verify these scores against MS2.",
                 }
             ]
         }
@@ -139,4 +138,48 @@ class FailureRiskResponse(BaseModel):
                 }
             ]
         }
+    }
+
+
+class AnalysisHistoryItem(BaseModel):
+    id: int
+    analysis_type: Literal["performance", "failure_risk"]
+    input_data: dict[str, Any]
+    result_data: dict[str, Any]
+    provenance: Literal["student_submitted_unverified"]
+    created_at: datetime
+
+    model_config = {
+        "from_attributes": True,
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "id": 18,
+                    "analysis_type": "performance",
+                    "input_data": {
+                        "results": [
+                            {
+                                "course_id": 101,
+                                "course_title": "Introduction to Statistics",
+                                "assessment_id": "quiz-1",
+                                "score_percent": 68,
+                                "completed_at": "2026-10-05T10:00:00Z",
+                            }
+                        ]
+                    },
+                    "result_data": {
+                        "assessment_count": 1,
+                        "average_score": 68.0,
+                        "median_score": 68.0,
+                        "earliest_score": 68.0,
+                        "latest_score": 68.0,
+                        "score_change": None,
+                        "courses": [],
+                        "data_note": "Descriptive summary of student-submitted results; MS6 does not verify these scores against MS2.",
+                    },
+                    "provenance": "student_submitted_unverified",
+                    "created_at": "2026-11-27T10:00:00Z",
+                }
+            ]
+        },
     }

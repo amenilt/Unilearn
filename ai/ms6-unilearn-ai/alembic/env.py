@@ -3,7 +3,13 @@ from sqlalchemy import create_engine, pool
 
 from app.core.config import get_settings
 from app.db.base import Base
-from app.models import LearningProfile  # noqa: F401
+from app.models import (  # noqa: F401
+    AsyncAnalysisTask,
+    LearningAnalysisRecord,
+    LearningPath,
+    LearningPathStep,
+    LearningProfile,
+)
 
 config = context.config
 target_metadata = Base.metadata

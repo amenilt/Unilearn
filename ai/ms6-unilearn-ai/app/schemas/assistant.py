@@ -48,6 +48,7 @@ class AssistantAnswer(BaseModel):
     abstained: bool
     citations: list[SourceCitation]
     mode: Literal["grounded_llm", "extractive"] = "extractive"
+    study_guidance: list[str] = Field(default_factory=list)
 
     model_config = {
         "json_schema_extra": {
@@ -56,6 +57,7 @@ class AssistantAnswer(BaseModel):
                     "answer": "The arithmetic mean is the sum of observations divided by their count. [lesson:11011]",
                     "abstained": False,
                     "mode": "extractive",
+                    "study_guidance": ["Review probability before attempting the next quiz."],
                     "citations": [
                         {
                             "chapter_id": 1101,

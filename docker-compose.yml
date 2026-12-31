@@ -19,6 +19,24 @@ services:
       retries: 20
       start_period: 20s
 
+  postgres-ms2:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${MS2_DB_NAME:-unilearn_ms2}
+      POSTGRES_USER: ${MS2_DB_USER:-unilearn_ms2}
+      POSTGRES_PASSWORD: ${MS2_DB_PASSWORD:?Set MS2_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${MS2_POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - ms2-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username=\"$${POSTGRES_USER}\" --dbname=\"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     command: ["start-dev", "--import-realm"]
@@ -64,6 +82,25 @@ services:
       retries: 20
       start_period: 10s
 
+  rabbitmq-ms6:
+    image: rabbitmq:4.1-management
+    hostname: rabbitmq-ms6
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-unilearn}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-ms6-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
   ms6-ai:
     build:
       context: ./ai/ms6-unilearn-ai
@@ -73,6 +110,8 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      rabbitmq-ms6:
+        condition: service_healthy
     environment:
       MS6_HOST: 0.0.0.0
       MS6_PORT: 8086
@@ -81,11 +120,27 @@ services:
       MS6_DB_NAME: ${MS6_DB_NAME:-unilearn_ms6}
       MS6_DB_USER: ${MS6_DB_USER:-unilearn_ms6}
       MS6_DB_PASSWORD: ${MS6_DB_PASSWORD:?Set MS6_DB_PASSWORD in .env}
+      MS6_DB_CONNECT_TIMEOUT_SECONDS: ${MS6_DB_CONNECT_TIMEOUT_SECONDS:-5}
+      MS6_ENVIRONMENT: ${MS6_ENVIRONMENT:-production}
       MS6_DEMO_MODE: ${MS6_DEMO_MODE:-false}
       MS6_DEMO_DATABASE_URL: ${MS6_DEMO_DATABASE_URL:-sqlite+pysqlite:///:memory:}
       MS6_KEYCLOAK_ISSUER_URI: ${MS6_KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/unilearn}
       MS6_KEYCLOAK_JWK_SET_URI: ${MS6_KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/unilearn/protocol/openid-connect/certs}
+      MS6_EUREKA_SERVER_URL: ${MS6_EUREKA_SERVER_URL:-}
+      MS6_EUREKA_INSTANCE_HOST: ${MS6_EUREKA_INSTANCE_HOST:-127.0.0.1}
+      MS6_EUREKA_INSTANCE_PORT: ${MS6_EUREKA_INSTANCE_PORT:-${MS6_API_PORT:-8086}}
       MS6_MS1_COURSES_URL: ${MS6_MS1_COURSES_URL:-http://host.docker.internal:8081/api/courses}
+      MS6_MS1_REQUEST_TIMEOUT_SECONDS: ${MS6_MS1_REQUEST_TIMEOUT_SECONDS:-5}
+      MS6_MS2_QUIZZES_URL: ${MS6_MS2_QUIZZES_URL:-http://host.docker.internal:8082/api/quizzes}
+      MS6_MS2_REQUEST_TIMEOUT_SECONDS: ${MS6_MS2_REQUEST_TIMEOUT_SECONDS:-5}
+      MS6_QUIZ_REVIEW_SCORE_THRESHOLD: ${MS6_QUIZ_REVIEW_SCORE_THRESHOLD:-70}
+      MS6_RABBITMQ_HOST: rabbitmq-ms6
+      MS6_RABBITMQ_PORT: 5672
+      MS6_RABBITMQ_USER: ${RABBITMQ_USER:-unilearn}
+      MS6_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+      MS6_RABBITMQ_VIRTUAL_HOST: ${RABBITMQ_VIRTUAL_HOST:-/}
+      MS6_RABBITMQ_RETRY_DELAY_MS: ${MS6_RABBITMQ_RETRY_DELAY_MS:-1000}
+      MS6_RABBITMQ_MAX_ATTEMPTS: ${MS6_RABBITMQ_MAX_ATTEMPTS:-3}
       MS6_LLM_BASE_URL: ${MS6_LLM_BASE_URL:-}
       MS6_LLM_API_KEY: ${MS6_LLM_API_KEY:-}
       MS6_LLM_MODEL: ${MS6_LLM_MODEL:-}
@@ -109,4 +164,6 @@ services:
 volumes:
   keycloak-data:
   mysql-ms1-data:
+  ms2-postgres-data:
   ms6-postgres-data:
+  rabbitmq-ms6-data:

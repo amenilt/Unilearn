@@ -28,7 +28,7 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     settings: Settings = Depends(get_settings),
 ) -> UserContext:
-    if settings.demo_mode and credentials is None:
+    if settings.demo_mode:
         return UserContext(
             subject="demo-student-001",
             roles=frozenset({"STUDENT"}),

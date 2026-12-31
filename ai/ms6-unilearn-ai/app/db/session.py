@@ -15,6 +15,10 @@ def create_database_engine(settings: Settings) -> Engine:
         kwargs["connect_args"] = {"check_same_thread": False}
         if url.database in {None, "", ":memory:"}:
             kwargs["poolclass"] = StaticPool
+    else:
+        kwargs["connect_args"] = {
+            "connect_timeout": settings.db_connect_timeout_seconds
+        }
     return create_engine(url, **kwargs)
 
 

@@ -44,7 +44,7 @@ def analyze_results(request: PerformanceAnalysisRequest) -> PerformanceAnalysisR
         latest_score=latest_score,
         score_change=round(latest_score - first_score, 2) if len(scores) > 1 else None,
         courses=course_summaries,
-        data_note="Descriptive summary of submitted results; MS6 does not verify or persist these scores.",
+        data_note="Descriptive summary of student-submitted results; MS6 does not verify these scores against MS2.",
     )
 
 

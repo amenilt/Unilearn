@@ -55,6 +55,23 @@ def test_missing_bearer_token_is_rejected() -> None:
     assert error.value.status_code == 401
 
 
+def test_demo_mode_uses_only_the_synthetic_student() -> None:
+    settings = Settings(
+        environment="development",
+        demo_mode=True,
+        demo_database_url="sqlite+pysqlite:///:memory:",
+    )
+    arbitrary_credentials = HTTPAuthorizationCredentials(
+        scheme="Bearer", credentials="ignored-demo-input"
+    )
+
+    user = get_current_user(arbitrary_credentials, settings)
+
+    assert user.subject == "demo-student-001"
+    assert user.roles == frozenset({"STUDENT"})
+    assert user.access_token == "demo-only-token"
+
+
 def test_personal_profile_route_requires_authentication() -> None:
     app.dependency_overrides.clear()
     with TestClient(app) as client:

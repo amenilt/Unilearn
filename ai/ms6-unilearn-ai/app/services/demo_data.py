@@ -1,4 +1,5 @@
 from app.schemas.assistant import LessonSource
+from app.schemas.quiz_insights import QuizCourseInsight
 from app.schemas.recommendation import CourseCandidate
 
 DEMO_STUDENT_ID = "demo-student-001"
@@ -86,3 +87,43 @@ class DemoCourseCatalogClient:
 class DemoCourseContentClient:
     def list_lessons(self, course_id: int, _access_token: str) -> list[LessonSource]:
         return list(DEMO_LESSONS.get(course_id, []))
+
+
+class DemoQuizInsightsClient:
+    def list_course_insights(
+        self,
+        _access_token: str,
+        course_id: int | None = None,
+    ) -> list[QuizCourseInsight]:
+        insights = [
+            QuizCourseInsight(
+                courseId=101,
+                attemptCount=3,
+                averageScorePercent=58.0,
+                latestScorePercent=46.0,
+                bestScorePercent=72.0,
+                weakTopics=["probability", "sampling"],
+                lastAttemptAt="2026-11-20T10:00:00Z",
+            ),
+            QuizCourseInsight(
+                courseId=102,
+                attemptCount=2,
+                averageScorePercent=84.0,
+                latestScorePercent=88.0,
+                bestScorePercent=88.0,
+                weakTopics=["data cleaning"],
+                lastAttemptAt="2026-11-24T10:00:00Z",
+            ),
+            QuizCourseInsight(
+                courseId=103,
+                attemptCount=1,
+                averageScorePercent=66.0,
+                latestScorePercent=66.0,
+                bestScorePercent=66.0,
+                weakTopics=["chart selection"],
+                lastAttemptAt="2026-11-21T10:00:00Z",
+            ),
+        ]
+        if course_id is None:
+            return insights
+        return [insight for insight in insights if insight.course_id == course_id]

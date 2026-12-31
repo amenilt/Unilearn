@@ -1,6 +1,6 @@
 # UniLearn
 
-UniLearn est une plateforme d’apprentissage universitaire organisée en architecture microservices. Le dépôt réunit le socle Spring Cloud, le microservice MS1 Cours et les éléments de conception destinés aux autres services.
+UniLearn est une plateforme d’apprentissage universitaire organisée en architecture microservices. Le dépôt réunit le socle Spring Cloud, MS1 Cours, MS2 Quiz et MS6 UniLearn AI.
 
 La plateforme vise à centraliser les cours, les quiz, les réclamations, le forum Q&A, les duels éducatifs et les badges.
 
@@ -24,6 +24,9 @@ La plateforme vise à centraliser les cours, les quiz, les réclamations, le for
 - Création, publication, archivage et consultation des cours.
 - Gestion des chapitres et des leçons textuelles.
 - Gestion des inscriptions des étudiants.
+- Quiz, questions, correction automatique, tentatives et agrégats personnels.
+- Service d’assistance et de recommandations MS6, avec tâches d’analyse asynchrones.
+- Broker RabbitMQ de développement pour les traitements asynchrones MS6.
 - Contrôle des accès pour `STUDENT`, `TEACHER` et `ADMIN`.
 - Documentation OpenAPI et Swagger.
 - Configuration centralisée, service registry Eureka et API Gateway.
@@ -31,13 +34,11 @@ La plateforme vise à centraliser les cours, les quiz, les réclamations, le for
 
 ### Planifiées
 
-- Quiz et tentatives.
 - Réclamations et commentaires.
 - Forum Q&A.
 - Duels, scores, classements et badges.
 - Frontend Angular.
-- Service FastAPI d’assistance et de recommandations.
-- Keycloak, RabbitMQ et communications interservices.
+- Intégration de bout en bout avec Keycloak, RabbitMQ, Eureka et les services Spring.
 
 ## Architecture
 
@@ -58,7 +59,7 @@ API Gateway :8080
         +---- MS6 UniLearn AI :8086
 ```
 
-Les communications synchrones prévues utilisent OpenFeign ou des appels HTTP ciblés. Les communications asynchrones utiliseront RabbitMQ, avec des événements métier durables et idempotents.
+MS2 utilise OpenFeign pour vérifier les cours et les inscriptions auprès de MS1. MS6 (FastAPI) utilise REST pour combiner MS1 et MS2; RabbitMQ transporte ses analyses asynchrones.
 
 Chaque microservice conservera ses données dans son propre stockage. Aucun microservice ne doit lire directement les tables ou collections d’un autre service.
 
@@ -77,8 +78,10 @@ Chaque microservice conservera ses données dans son propre stockage. Aucun micr
 - JUnit 5 et Mockito
 - OpenAPI / Springdoc
 - Docker et Docker Compose
-- Keycloak, RabbitMQ et Angular en cours d’intégration
-- Python 3 / FastAPI pour MS6 à venir
+- Python 3 / FastAPI pour MS6
+- RabbitMQ pour les traitements asynchrones MS6
+- Keycloak pour les jetons de développement; intégration complète à valider
+- Angular planifié
 
 ## Structure du dépôt
 
@@ -92,6 +95,9 @@ UniLearn/
 │   │   └── gateway/
 │   └── services/
 │       └── ms1-courses/
+│       └── ms2-quiz/
+├── ai/
+│   └── ms6-unilearn-ai/
 ├── docs/
 │   └── architecture.md
 ├── infra/
@@ -197,6 +203,30 @@ $mavenRepo = Join-Path (Get-Location) '.m2\repository'
 mvn "-Dmaven.repo.local=$mavenRepo" -f backend/pom.xml -pl services/ms1-courses spring-boot:run
 ```
 
+## Démarrer MS2 Quiz
+
+Après PostgreSQL MS2, Config Server, Eureka et MS1 :
+
+```powershell
+$mavenRepo = Join-Path (Get-Location) '.m2\repository'
+docker compose up -d postgres-ms2
+mvn "-Dmaven.repo.local=$mavenRepo" -f backend/pom.xml -pl services/ms2-quiz spring-boot:run
+```
+
+MS2 vérifie le cours dans MS1 lors de la création/liste des quiz et l’inscription de l’étudiant avant une tentative. Il expose aussi `/api/quizzes/insights/me`, consommé par MS6 pour personnaliser les recommandations et les plans de révision.
+
+## Communication demandée (MS6)
+
+| Fonction métier | Appels synchrones | Traitement asynchrone |
+|---|---|---|
+| Aperçu et création d’un parcours personnalisé | MS1 : catalogue et inscriptions | — |
+| Recommandations de nouveaux cours et révision des cours faibles | MS1 + MS2 : catalogue, inscriptions et scores officiels | — |
+| Assistant pédagogique avec conseils de révision | MS1 + MS2 : leçons, scores et thèmes faibles | — |
+| Analyse de performance, risque, analyse combinée | Vérification d’inscription auprès de MS1 | RabbitMQ : calcul puis consultation de tâche |
+| Revue de progression et plan de révision | MS1 + MS2 : cours/leçons et résultats officiels | RabbitMQ : classement des priorités / plan de leçons |
+
+Le code et les exemples de requêtes sont détaillés dans `ai/ms6-unilearn-ai/README.md` et `ai/ms6-unilearn-ai/docs/HOMEWORK_SYNC_ASYNC_REPORT.md`.
+
 ## Vérifier le projet
 
 Une fois les composants actifs :
@@ -206,6 +236,7 @@ Une fois les composants actifs :
 - Gateway : <http://localhost:8080/actuator/health>
 - Configuration Gateway : <http://localhost:8888/gateway/default>
 - MS1 health : <http://localhost:8081/actuator/health>
+- MS2 health : <http://localhost:8082/actuator/health>
 - MS1 Swagger : <http://localhost:8081/swagger-ui.html>
 - MS1 OpenAPI : <http://localhost:8081/v3/api-docs>
 
@@ -256,11 +287,10 @@ Les tests H2 vérifient les migrations Flyway et Hibernate. Le test Testcontaine
 - [x] Eureka Server
 - [x] API Gateway
 - [x] MS1 Cours, modèles JPA, migrations Flyway et tests
-- [ ] Keycloak
-- [ ] RabbitMQ
-- [ ] MS2 Quiz
+- [ ] Validation d’intégration Keycloak et RabbitMQ
+- [x] MS2 Quiz
 - [ ] MS3 Réclamations
 - [ ] MS4 Forum
 - [ ] MS5 Duels et badges
 - [ ] Frontend Angular
-- [ ] MS6 UniLearn AI
+- [x] MS6 UniLearn AI

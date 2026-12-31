@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -19,9 +21,21 @@ class CourseRecommendation(BaseModel):
     explanation: str
 
 
+class CourseReviewRecommendation(BaseModel):
+    course_id: int
+    title: str
+    average_score_percent: float = Field(ge=0, le=100)
+    latest_score_percent: float = Field(ge=0, le=100)
+    attempt_count: int = Field(ge=0)
+    weak_topics: list[str]
+    priority: Literal["high", "moderate"]
+    explanation: str
+
+
 class RecommendationResponse(BaseModel):
     items: list[CourseRecommendation]
-    method: str = "transparent_interest_match"
+    review_items: list[CourseReviewRecommendation] = Field(default_factory=list)
+    method: str = "transparent_profile_match"
 
     model_config = {
         "json_schema_extra": {
@@ -35,10 +49,22 @@ class RecommendationResponse(BaseModel):
                             "category": "Data Science",
                             "score": 0.4,
                             "matched_terms": ["Python", "data visualization"],
-                            "explanation": "Matches your interests or goals: Python, data visualization.",
+                            "explanation": "Matches your learning profile: Python, data visualization.",
                         }
                     ],
-                    "method": "transparent_interest_match",
+                    "review_items": [
+                        {
+                            "course_id": 101,
+                            "title": "Introduction to Statistics",
+                            "average_score_percent": 58.0,
+                            "latest_score_percent": 46.0,
+                            "attempt_count": 3,
+                            "weak_topics": ["probability", "sampling"],
+                            "priority": "moderate",
+                            "explanation": "Review probability and sampling; your recent quiz average is 58.0%.",
+                        }
+                    ],
+                    "method": "transparent_profile_match",
                 }
             ]
         }

@@ -20,6 +20,22 @@ spring:
               uri: lb://MS1-COURSES
               predicates:
                 - Path=/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html
+            - id: ms2-quizzes-api
+              uri: lb://MS2-QUIZZES
+              predicates:
+                - Path=/api/quizzes,/api/quizzes/**
+            - id: ms6-ai-health
+              uri: lb://MS6-AI
+              predicates:
+                - Path=/api/ai/health,/api/ai/health/ready
+              filters:
+                - StripPrefix=2
+            - id: ms6-ai-api
+              uri: lb://MS6-AI
+              predicates:
+                - Path=/api/ai/v1/**
+              filters:
+                - RewritePath=/api/ai/(?<segment>v1/.*), /api/$\{segment}
 
 management:
   endpoint:

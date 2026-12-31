@@ -1,10 +1,12 @@
-import json
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
-
 from pydantic import ValidationError
 
 from app.schemas.assistant import LessonSource
+from app.services.http_json import JsonHttpRequestError, get_json
+from app.services.service_discovery import (
+    EurekaServiceResolver,
+    MS1Endpoint,
+    ServiceDiscoveryUnavailable,
+)
 
 
 class CourseContentUnavailable(Exception):
@@ -12,20 +14,23 @@ class CourseContentUnavailable(Exception):
 
 
 class CourseContentClient:
-    def __init__(self, courses_url: str, timeout: float = 5.0) -> None:
-        self.courses_url = courses_url
+    def __init__(
+        self,
+        courses_url: str,
+        timeout: float = 5.0,
+        service_resolver: EurekaServiceResolver | None = None,
+    ) -> None:
+        self.endpoint = MS1Endpoint(courses_url, service_resolver)
         self.timeout = timeout
 
     def list_lessons(self, course_id: int, access_token: str) -> list[LessonSource]:
-        url = f"{self.courses_url.rstrip('/')}/{course_id}/chapters"
-        request = Request(
-            url,
-            headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
-        )
         try:
-            with urlopen(request, timeout=self.timeout) as response:
-                chapters = json.load(response)
-        except (HTTPError, URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+            url = self.endpoint.courses_url(f"/{course_id}/chapters")
+        except ServiceDiscoveryUnavailable as error:
+            raise CourseContentUnavailable from error
+        try:
+            chapters = get_json(url, access_token, self.timeout)
+        except JsonHttpRequestError as error:
             raise CourseContentUnavailable from error
         if not isinstance(chapters, list):
             raise CourseContentUnavailable
