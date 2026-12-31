@@ -42,6 +42,7 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
                         .pathMatchers("/actuator/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
                                 "/webjars/**", "/reclamations/v3/api-docs", "/duels/v3/api-docs",
+                                "/quiz/v3/api-docs", "/forum/v3/api-docs",
                                 "/fallback/**", "/api/claims/hello").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()));
