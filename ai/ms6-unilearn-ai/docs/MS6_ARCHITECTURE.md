@@ -11,6 +11,7 @@ flowchart LR
     Student -->|Direct Swagger :8086/docs| API
     API -->|JWKS / issuer validation| KC[Keycloak]
     API -->|Synchronous GET: catalog, enrollment, lessons| MS1[MS1 Courses :8081]
+    API -->|Synchronous GET: /api/quizzes/insights/me| MS2[MS2 Quiz :8082]
     API -->|SQLAlchemy| PG[(MS6 PostgreSQL)]
     API -->|Persistent task + publisher confirm| Rabbit[(RabbitMQ)]
     Rabbit -->|Task queue| Worker[MS6 async consumer]
@@ -28,9 +29,10 @@ flowchart LR
 - **Pydantic schemas:** validate request bounds and response shapes; OpenAPI includes bearer security and examples.
 - **Security dependency:** validates RS256 JWTs with configured JWKS and issuer, then extracts subject/realm roles. Student routes admit `STUDENT` or `ADMIN`.
 - **SQLAlchemy repositories/services:** persist owner-keyed profiles, paths/steps, analysis history and asynchronous tasks. Path steps cascade with path deletion.
-- **MS1 clients:** use typed JSON GET requests, forward the caller bearer and use a five-second request timeout. Optional Eureka resolution targets service ID `MS1-COURSES`, with a configured URL fallback.
-- **RabbitMQ broker/worker:** declare durable task/retry/DLQ topology, publish persistent versioned messages with confirms, consume and ACK successful work, retry transient failures, and route invalid/exhausted messages to DLQ.
-- **AI/domain services:** calculate explainable profile-to-course relevance, lesson-based cited answers with optional OpenAI-compatible generation, descriptive student-submitted performance summaries, heuristic risk indicators and personalized learning paths.
+- **MS1 clients:** use typed JSON GET requests, forward the caller bearer and use a five-second request timeout. Optional Eureka resolution targets service ID `MS1-COURSES`, with a configured URL fallback. MS1 provides published courses, enrollment IDs, and chapters/lessons; async submissions verify enrollment against MS1 before persisting or publishing.
+- **MS2 quiz insights client:** calls `GET /api/quizzes/insights/me` with the caller bearer (optional `courseId`) using the same typed transport and optional Eureka resolver for `MS2-QUIZZES`. Recommendations and assistant add `review_items` / `study_guidance`; `course_progress` and `study_plan` async tasks also require it.
+- **RabbitMQ broker/worker:** declare durable task/retry/DLQ topology, publish persistent versioned messages with confirms, consume and ACK successful work, retry transient failures, and route invalid/exhausted messages to DLQ. Five task types are supported: `performance`, `failure_risk`, `comprehensive`, `course_progress`, `study_plan`.
+- **AI/domain services:** calculate explainable profile-to-course relevance, lesson-based cited answers with optional OpenAI-compatible generation and quiz-informed study guidance, descriptive student-submitted performance summaries, heuristic risk indicators and personalized learning paths.
 - **Alembic:** migrations `0001` through `0005` cover profiles, preferences, paths, analysis records and async tasks.
 
 ## Communication paths
@@ -55,7 +57,7 @@ sequenceDiagram
     A-->>C: status/result or 404
 ```
 
-MS6 → MS1 calls are synchronous REST and wait for MS1. No MS1 → MS6 RabbitMQ producer/consumer path was found. RabbitMQ is used for MS6’s own longer-running analyses.
+MS6 → MS1 and MS6 → MS2 calls are synchronous REST and wait for the upstream microservice. Recommendations and assistant call MS1 first and then MS2; async task submission calls MS1 enrollment verification before inserting/publishing the task, and `course_progress`/`study_plan` also call MS2. No MS1 → MS6 RabbitMQ producer/consumer path was found. RabbitMQ is used for MS6’s own longer-running analyses.
 
 ## Reliability and security boundaries
 
@@ -64,4 +66,4 @@ MS6 → MS1 calls are synchronous REST and wait for MS1. No MS1 → MS6 RabbitMQ
 - Terminal tasks ignore duplicate delivery. Ownership checks scope reads by authenticated subject.
 - User-submitted assessment data is marked unverified against MS2. Risk is advisory, not a calibrated probability.
 - JWT audience checking is explicitly disabled in the current decoder; deployment policy should assess this.
-- The current local tests use SQLite memory/mocks. Live Keycloak, current PostgreSQL/RabbitMQ runtime and live Gateway flow remain unverified.
+- Tests use SQLite memory/mocks (`94 passed, 0 failed, 0 skipped` in the final 2026-12-31 run). Live checks on 2026-12-31 validated the rebuilt MS6 image through Gateway: health/readiness, Gateway Swagger/OpenAPI, real Keycloak JWT authentication, and profile CRUD/isolation. MS1 and MS2 were not running: recommendations and async submissions returned `502`, so MS1/MS2 integration and live async API → RabbitMQ → PostgreSQL remain unverified.

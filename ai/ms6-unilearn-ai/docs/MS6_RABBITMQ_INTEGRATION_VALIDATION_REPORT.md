@@ -1,5 +1,7 @@
 # Rapport de validation finale MS6 / RabbitMQ
 
+> **Document historique (2026-12-11 et passes antérieures).** Les compteurs (81, 86, 91, 92 tests) et les statuts « NOT VERIFIED » ci-dessous reflètent ces passes antérieures. La validation finale du 2026-12-31 est dans `MS6_FINAL_VALIDATION_REPORT.md` : suite actuelle `94 passed, 0 failed, 0 skipped in 2.01s`, image Docker reconstruite, readiness DB/RabbitMQ `ok`, auth Keycloak/profil/Swagger via Gateway validés live ; la soumission asynchrone live reste bloquée par l'absence de MS1 (`502` avant mise en file), donc l'E2E API → RabbitMQ → PostgreSQL n'a pas été rejoué.
+
 Date de mise à jour : 2026-12-11  
 Branche : `sync/unify-main`  
 Périmètre : fermeture des deux contrôles d’intégration restants, sans modification du code applicatif.

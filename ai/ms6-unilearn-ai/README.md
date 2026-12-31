@@ -85,8 +85,8 @@ Hors mode démo, toutes les routes personnalisées exigent un bearer JWT Keycloa
 - `GET /api/v1/profile/me` consulte le profil de l’utilisateur authentifié.
 - `PUT /api/v1/profile/me` crée ou met à jour ses intérêts, objectifs et préférences d’apprentissage (jusqu’à 30 intérêts et 20 objectifs/préférences).
 - `DELETE /api/v1/profile/me` supprime son profil enregistré.
-- `GET /api/v1/recommendations/courses?limit=10` récupère les cours `PUBLISHED` et les inscriptions de MS1 en transmettant le même bearer, exclut les cours déjà suivis, puis renvoie les cours correspondants triés par score et avec une explication.
-- `POST /api/v1/assistant/chat` reçoit `course_id`, `question` et un historique facultatif. L’API récupère les leçons autorisées de MS1 et répond avec le LLM OpenAI-compatible configuré, en validant les références citées. Sans endpoint LLM ou en cas d’échec, elle revient aux extraits cités (`/ask` reste un alias).
+- `GET /api/v1/recommendations/courses?limit=10` récupère les cours `PUBLISHED` et les inscriptions de MS1 en transmettant le même bearer, exclut les cours déjà suivis, interroge MS2 (`GET /api/quizzes/insights/me`) pour les cours à réviser (`review_items`), puis renvoie les cours correspondants triés par score et avec une explication.
+- `POST /api/v1/assistant/chat` reçoit `course_id`, `question` et un historique facultatif. L’API récupère les leçons autorisées de MS1 et les agrégats de quiz MS2 (`GET /api/quizzes/insights/me?courseId=...`) pour ajouter un `study_guidance` ciblé, puis répond avec le LLM OpenAI-compatible configuré en validant les références citées. Sans endpoint LLM ou en cas d’échec, elle revient aux extraits cités (`/ask` reste un alias).
 - `POST /api/v1/analysis/results` calcule une moyenne, une médiane et un écart entre le résultat le plus ancien et le plus récent, puis persiste l’entrée et le résultat.
 - `POST /api/v1/analysis/failure-risk` calcule et persiste un indicateur heuristique à partir des notes, de la progression et des évaluations manquées.
 - `GET /api/v1/analysis/history?analysis_type=performance&limit=20&offset=0` liste l’historique de l’étudiant; `GET /api/v1/analysis/history/{id}` récupère un enregistrement avec son entrée, son résultat et sa provenance.
@@ -135,13 +135,15 @@ Le Gateway découvre le service `MS6-AI`. La route publique `/api/ai/v1/**` est 
 
 Les appels synchrones MS6 → MS1 utilisent les contrats REST déjà consommés par les recommandations et l’assistant : cours publiés, inscriptions de l’étudiant et chapitres/leçons. Le bearer de l’étudiant est transmis aux appels protégés; le délai HTTP est configurable par `MS6_MS1_REQUEST_TIMEOUT_SECONDS` (5 secondes par défaut). Si `MS6_EUREKA_SERVER_URL` est défini, MS6 résout les instances `UP` du service `MS1-COURSES` avec un délai de découverte par défaut de 1 seconde. Si la découverte échoue, le client utilise l’URL explicite `MS6_MS1_COURSES_URL`; une erreur de connexion, un statut HTTP en erreur, un JSON invalide ou une réponse incompatible reste une erreur amont HTTP 502, sans réponse métier synthétique. Pour MS6 dans Docker et MS1 démarré sur l’hôte Windows, configure `http://host.docker.internal:8081/api/courses`; `localhost` depuis le conteneur désigne MS6 lui-même. Pour MS6 démarré directement sur l’hôte, `http://localhost:8081/api/courses` reste le défaut local.
 
-Pour le traitement asynchrone, MS6 expose trois flux bâtis sur les analyses existantes :
+Pour le traitement asynchrone, MS6 expose cinq flux bâtis sur les analyses existantes :
 
 - `POST /api/v1/analysis/tasks/performance` — synthèse des notes.
 - `POST /api/v1/analysis/tasks/failure-risk` — indicateur heuristique de risque.
 - `POST /api/v1/analysis/tasks/comprehensive` — exécution des deux analyses ensemble.
+- `POST /api/v1/analysis/tasks/course-progress` — priorisation des cours à réviser à partir des inscriptions MS1 et des insights MS2.
+- `POST /api/v1/analysis/tasks/study-plan` — plan d’étude ciblé à partir du contenu MS1 et des sujets faibles MS2.
 
-Chaque soumission validée est persistée dans `async_analysis_tasks` avant publication et répond `202 Accepted` avec une URL `Location`. `GET /api/v1/analysis/tasks/{task_id}` permet à l’étudiant propriétaire de consulter l’état et le résultat. Les messages versionnés transportent l’identifiant, le type et le sujet; la charge de travail reste persistée en PostgreSQL. L’échange direct durable `unilearn.ms6.tasks` alimente `unilearn.ms6.analysis.tasks`; les échecs transitoires passent par une file de retry à TTL, puis les messages invalides ou épuisés vont vers la DLQ `unilearn.ms6.analysis.tasks.dlq`. Le consommateur acquitte après traitement; les tâches terminées ignorent les livraisons dupliquées.
+Avant de persister ou publier une tâche, MS6 vérifie auprès de MS1 que les cours référencés font partie des inscriptions de l’étudiant ; une indisponibilité MS1 renvoie `502` sans mise en file. Chaque soumission validée est persistée dans `async_analysis_tasks` avant publication et répond `202 Accepted` avec une URL `Location`. `GET /api/v1/analysis/tasks/{task_id}` permet à l’étudiant propriétaire de consulter l’état et le résultat. Les messages versionnés transportent l’identifiant, le type et le sujet; la charge de travail reste persistée en PostgreSQL. L’échange direct durable `unilearn.ms6.tasks` alimente `unilearn.ms6.analysis.tasks`; les échecs transitoires passent par une file de retry à TTL, puis les messages invalides ou épuisés vont vers la DLQ `unilearn.ms6.analysis.tasks.dlq`. Le consommateur acquitte après traitement; les tâches terminées ignorent les livraisons dupliquées.
 
 Configuration locale RabbitMQ : définir un mot de passe de développement dans `.env` (ne pas le committer), puis lancer les services comme indiqué ci-dessus. Les ports hôte AMQP et management sont configurables avec `RABBITMQ_PORT` (5672) et `RABBITMQ_MANAGEMENT_PORT` (15672), tous deux publiés uniquement sur `127.0.0.1`. Les tentatives et le délai de retry sont configurables par `MS6_RABBITMQ_MAX_ATTEMPTS` et `MS6_RABBITMQ_RETRY_DELAY_MS` (1000 ms par défaut).
 
@@ -179,7 +181,16 @@ Les migrations `0001_learning_profiles`, `0002_profile_preferences`, `0003_learn
 python -m pytest
 ```
 
-Les tests unitaires utilisent SQLite en mémoire et ne nécessitent pas de Docker. Exécute `python -m pytest -q` depuis ce dossier. Les tests du traitement asynchrone utilisent un broker simulé; l’exécution réelle RabbitMQ, l’application des migrations sur PostgreSQL, l’inscription Eureka et les échanges avec MS1 restent à valider avec ces dépendances démarrées. Les résultats soumis aux analyses restent explicitement marqués comme non vérifiés auprès de MS2.
+Les tests unitaires utilisent SQLite en mémoire et ne nécessitent pas de Docker. Exécute `python -m pytest -q` depuis ce dossier. Les tests du traitement asynchrone utilisent un broker simulé; l’exécution réelle RabbitMQ, l’application des migrations sur PostgreSQL, l’inscription Eureka et les échanges avec MS1/MS2 restent à valider avec ces dépendances démarrées. Les résultats soumis aux analyses restent explicitement marqués comme non vérifiés auprès de MS2.
+
+### Validation finale du 31 décembre 2026
+
+Rapport détaillé : `docs/MS6_FINAL_VALIDATION_REPORT.md`.
+
+- Suite pytest : **94 passed, 0 failed, 0 skipped in 2.01s** (baseline initiale : `11 failed, 83 passed` due à des doubles de test non mis à jour ; seuls les tests MS6 ont été corrigés, sans affaiblissement d’assertions).
+- Image Docker reconstruite séparément : `unilearn-ms6-ai:final-validation` (le conteneur par défaut `unilearn-ms6-ai-1` utilise toujours l’ancienne image `latest`).
+- Validation live via Gateway (port `18080` dans cet environnement, `8080` étant occupé) et JWT Keycloak réels temporaires : health/readiness `200` (`database: ok`, `rabbitmq: ok`), Swagger `GET /api/ai/v1/docs` `200`, OpenAPI `GET /api/ai/v1/openapi.json` `200` (20 chemins, serveur `/api/ai`), profil `PUT/GET` `200`, isolation second étudiant `404`, `DELETE` `204`.
+- Blocages live : MS1 et MS2 non démarrés (hors périmètre). Recommandations et soumissions asynchrones renvoient `502` faute de vérification d’inscription MS1 ; MS2 est requis pour `review_items`, `study_guidance`, `course-progress` et `study-plan`. Les scénarios officiels du professeur restent inconnus (Blackboard/email non consultés).
 
 ## Démonstration isolée MS6 / RabbitMQ / PostgreSQL
 

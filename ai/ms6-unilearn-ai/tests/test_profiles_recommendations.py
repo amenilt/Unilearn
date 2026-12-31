@@ -4,9 +4,11 @@ from urllib.parse import parse_qs, urlsplit
 from app.api.recommendations import get_course_catalog
 from app.api.assistant import get_course_content_client
 from app.api.assistant import get_chat_client
+from app.api.dependencies import get_quiz_insights_client
 from app.core.config import Settings, get_settings
 from app.core.security import UserContext, get_current_user
 from app.schemas.assistant import LessonSource
+from app.schemas.quiz_insights import QuizCourseInsight
 from app.schemas.recommendation import CourseCandidate
 from app.services.course_content import CourseContentClient
 from app.services.course_catalog import CourseCatalogClient
@@ -49,6 +51,27 @@ class FakeCourseContent:
 class FakeChatClient:
     def answer(self, question, history, citations):
         return "Probability measures likelihood. [lesson:7]"
+
+
+class FakeQuizInsights:
+    def list_course_insights(
+        self, access_token: str, course_id: int | None = None
+    ) -> list[QuizCourseInsight]:
+        assert access_token == "test-token"
+        insights = [
+            QuizCourseInsight(
+                course_id=9,
+                attempt_count=2,
+                average_score_percent=55.0,
+                latest_score_percent=50.0,
+                best_score_percent=60.0,
+                weak_topics=["probability"],
+                last_attempt_at="2026-11-20T10:00:00Z",
+            )
+        ]
+        if course_id is not None:
+            return [insight for insight in insights if insight.course_id == course_id]
+        return insights
 
 
 def test_profile_can_be_created_and_read_for_authenticated_student(client) -> None:
@@ -181,6 +204,7 @@ def test_course_recommendations_use_profile_and_published_catalog(client) -> Non
         json={"interests": ["statistics", "poetry"], "goals": []},
     )
     client.app.dependency_overrides[get_course_catalog] = lambda: FakeCatalog()
+    client.app.dependency_overrides[get_quiz_insights_client] = lambda: FakeQuizInsights()
 
     response = client.get("/api/v1/recommendations/courses")
 
@@ -197,6 +221,7 @@ def test_course_recommendations_match_saved_preferences(client) -> None:
         json={"preferences": ["probability"]},
     )
     client.app.dependency_overrides[get_course_catalog] = lambda: FakeCatalog()
+    client.app.dependency_overrides[get_quiz_insights_client] = lambda: FakeQuizInsights()
 
     response = client.get("/api/v1/recommendations/courses")
 
@@ -303,6 +328,7 @@ def test_recommendations_exclude_courses_the_student_is_enrolled_in(client) -> N
 
     client.put("/api/v1/profile/me", json={"interests": ["statistics"], "goals": []})
     client.app.dependency_overrides[get_course_catalog] = lambda: EnrolledCatalog()
+    client.app.dependency_overrides[get_quiz_insights_client] = lambda: FakeQuizInsights()
 
     response = client.get("/api/v1/recommendations/courses")
 
@@ -392,22 +418,26 @@ def test_recommendations_request_published_ms1_catalog_and_forward_bearer(
                 else [published, draft, published_unenrolled]
             )
             return FakeResponse(courses)
-        assert parsed.path == "/api/enrollments/me"
-        return FakeResponse([{"courseId": 7}])
+        if parsed.path == "/api/enrollments/me":
+            return FakeResponse([{"courseId": 7}])
+        assert parsed.path == "/api/quizzes/insights/me"
+        return FakeResponse([])
 
     monkeypatch.setattr("app.services.http_json.urlopen", fake_urlopen)
     response = client.get("/api/v1/recommendations/courses")
 
     assert response.status_code == 200
     assert [item["course_id"] for item in response.json()["items"]] == [9]
-    assert len(requests) == 2
+    assert len(requests) == 3
     assert all(request.headers["Authorization"] == "Bearer test-token" for request in requests)
     assert parse_qs(urlsplit(requests[0].full_url).query) == {"status": ["PUBLISHED"]}
     assert urlsplit(requests[1].full_url).path == "/api/enrollments/me"
+    assert urlsplit(requests[2].full_url).path == "/api/quizzes/insights/me"
 
 
 def test_assistant_returns_relevant_lesson_excerpt_and_citation(client) -> None:
     client.app.dependency_overrides[get_course_content_client] = lambda: FakeCourseContent()
+    client.app.dependency_overrides[get_quiz_insights_client] = lambda: FakeQuizInsights()
 
     response = client.post(
         "/api/v1/assistant/ask",
@@ -420,10 +450,14 @@ def test_assistant_returns_relevant_lesson_excerpt_and_citation(client) -> None:
     assert body["mode"] == "extractive"
     assert body["citations"][0]["lesson_id"] == 7
     assert body["citations"][0]["excerpt"] == "Probability measures the likelihood that an event will occur."
+    assert body["study_guidance"] == [
+        "Your official quiz average is 55.0%. Focus on: probability."
+    ]
 
 
 def test_assistant_abstains_when_course_has_no_matching_passage(client) -> None:
     client.app.dependency_overrides[get_course_content_client] = lambda: FakeCourseContent()
+    client.app.dependency_overrides[get_quiz_insights_client] = lambda: FakeQuizInsights()
 
     response = client.post(
         "/api/v1/assistant/ask",
@@ -437,6 +471,7 @@ def test_assistant_abstains_when_course_has_no_matching_passage(client) -> None:
 
 def test_chat_endpoint_uses_grounded_llm_and_keeps_citations(client) -> None:
     client.app.dependency_overrides[get_course_content_client] = lambda: FakeCourseContent()
+    client.app.dependency_overrides[get_quiz_insights_client] = lambda: FakeQuizInsights()
     client.app.dependency_overrides[get_chat_client] = lambda: FakeChatClient()
 
     response = client.post(

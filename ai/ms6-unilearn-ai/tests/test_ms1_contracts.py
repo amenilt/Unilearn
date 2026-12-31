@@ -1,6 +1,6 @@
 import json
 from urllib.error import URLError
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -68,6 +68,23 @@ def test_assistant_reads_chapters_from_ms1_and_forwards_student_bearer(
     def fake_urlopen(request, timeout):
         requests.append(request)
         assert timeout == 5.0
+        parsed = urlsplit(request.full_url)
+        if parsed.path == "/api/quizzes/insights/me":
+            assert parse_qs(parsed.query) == {"courseId": ["9"]}
+            return FakeResponse(
+                [
+                    {
+                        "courseId": 9,
+                        "attemptCount": 2,
+                        "averageScorePercent": 55.0,
+                        "latestScorePercent": 50.0,
+                        "bestScorePercent": 60.0,
+                        "weakTopics": ["probability"],
+                        "lastAttemptAt": "2026-11-20T10:00:00Z",
+                    }
+                ]
+            )
+        assert parsed.path == "/api/courses/9/chapters"
         return FakeResponse(
             [
                 {
@@ -96,11 +113,19 @@ def test_assistant_reads_chapters_from_ms1_and_forwards_student_bearer(
     )
 
     assert response.status_code == 200
-    assert response.json()["citations"][0]["lesson_id"] == 7
-    assert len(requests) == 1
-    assert urlsplit(requests[0].full_url).path == "/api/courses/9/chapters"
-    assert requests[0].headers["Authorization"] == "Bearer test-token"
-    assert requests[0].headers["Accept"] == "application/json"
+    body = response.json()
+    assert body["citations"][0]["lesson_id"] == 7
+    assert body["study_guidance"] == [
+        "Your official quiz average is 55.0%. Focus on: probability."
+    ]
+    assert len(requests) == 2
+    assert [urlsplit(request.full_url).path for request in requests] == [
+        "/api/courses/9/chapters",
+        "/api/quizzes/insights/me",
+    ]
+    assert parse_qs(urlsplit(requests[1].full_url).query) == {"courseId": ["9"]}
+    assert all(request.headers["Authorization"] == "Bearer test-token" for request in requests)
+    assert all(request.headers["Accept"] == "application/json" for request in requests)
 
 
 def test_assistant_reports_ms1_content_outage_as_bad_gateway(
