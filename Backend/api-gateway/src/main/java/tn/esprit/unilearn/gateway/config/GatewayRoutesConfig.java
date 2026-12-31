@@ -70,6 +70,15 @@ public class GatewayRoutesConfig {
                 .route("FORUM-DOCS", r -> r.path("/forum/v3/api-docs")
                         .filters(f -> f.rewritePath("/forum/(?<rest>.*)", "/${rest}").preserveHostHeader())
                         .uri("lb://ms4-forum"))
+                // MS6 AI (Med Aziz, Python FastAPI) : nom Eureka MS6-AI.
+                // /api/ai/v1/... -> /api/v1/... ; /api/ai/health -> /health (memes routes que sa Gateway).
+                // Sa doc Swagger "vue Gateway" est servie par MS6 lui-meme : /api/ai/v1/openapi.json
+                .route("MS6-AI", r -> r.path("/api/ai/v1/**")
+                        .filters(f -> f.rewritePath("/api/ai/(?<segment>v1/.*)", "/api/${segment}"))
+                        .uri("lb://ms6-ai"))
+                .route("MS6-AI-HEALTH", r -> r.path("/api/ai/health", "/api/ai/health/ready")
+                        .filters(f -> f.rewritePath("/api/ai/(?<segment>health.*)", "/${segment}"))
+                        .uri("lb://ms6-ai"))
                 // documentation OpenAPI de MS5, exposee sous /duels/v3/api-docs
                 .route("DUELS-DOCS", r -> r.path("/duels/v3/api-docs")
                         .filters(f -> f.rewritePath("/duels/(?<rest>.*)", "/${rest}"))
