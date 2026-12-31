@@ -1,11 +1,11 @@
 # =====================================================================================
-#  UniLearn - plateforme commune de l'equipe (MS1 Cours, MS2 Quiz, MS3 Reclamations, MS4 Forum, MS5 Duels)
+#  UniLearn - plateforme commune de l'equipe (MS1 Cours, MS2 Quiz, MS3 Reclamations, MS4 Forum, MS5 Duels, MS6 AI)
 #  Lancer :  docker compose up -d --build        Arreter :  docker compose down
 #
 #  Ordre de demarrage (depends_on + healthcheck) :
 #   1) bases de donnees + RabbitMQ + Keycloak + Eureka   (attendus "healthy")
 #   2) fournisseurs MS1-COURS et MS-ETUDIANTS
-#   3) MS2 Quiz, MS3 Reclamations, MS4 Forum et MS5 Duels
+#   3) MS2 Quiz, MS3 Reclamations, MS4 Forum, MS5 Duels et MS6 AI
 #   4) API Gateway                    5) front Angular
 #  Un seul reseau : unilearn-net (les conteneurs se trouvent par leur nom : eureka, ms3...).
 #  Chaque conteneur a son volume Docker (donnees des bases, logs des microservices).
@@ -122,7 +122,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-cours:5432/cours_db
       SPRING_DATASOURCE_USERNAME: cours
       SPRING_DATASOURCE_PASSWORD: cours
-      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms1-cours"}}}'
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms1-cours","ipAddress":"ms1-cours"}}}'
       LOGGING_FILE_NAME: /app/logs/ms1-cours.log
     volumes: [ms1-cours-logs:/app/logs]
     networks: [unilearn-net]
@@ -143,7 +143,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-etudiants:5432/etudiants_db
       SPRING_DATASOURCE_USERNAME: etudiants
       SPRING_DATASOURCE_PASSWORD: etudiants
-      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms-etudiants"}}}'
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms-etudiants","ipAddress":"ms-etudiants"}}}'
       LOGGING_FILE_NAME: /app/logs/ms-etudiants.log
     volumes: [ms-etudiants-logs:/app/logs]
     networks: [unilearn-net]
@@ -238,6 +238,61 @@ services:
       <<: *spring-health
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8084"]
 
+  # ---------------------------------------------------------------- MS6 AI (Med Aziz) - Python FastAPI
+  postgres-ms6:                  # base de MS6 AI
+    image: postgres:16-alpine
+    container_name: unilearn-postgres-ms6
+    environment: { POSTGRES_DB: unilearn_ms6, POSTGRES_USER: unilearn_ms6, POSTGRES_PASSWORD: unilearn_ms6 }
+    volumes: [postgres-ms6-data:/var/lib/postgresql/data]
+    networks: [unilearn-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unilearn_ms6 -d unilearn_ms6"]
+      interval: 5s
+      retries: 20
+
+  ms6-ai:                        # MS6 AI (Med Aziz) - dossier ai/ms6-unilearn-ai, nom Eureka MS6-AI
+    build: ../ai/ms6-unilearn-ai
+    image: ${DOCKERHUB_USER:-mohamedrh22}/unilearn-ms6-ai:1.0
+    container_name: unilearn-ms6-ai
+    ports: ["8087:8086"]          # 8086 est deja pris par MS2 sur la machine
+    environment:
+      MS6_ENVIRONMENT: production
+      MS6_DB_HOST: postgres-ms6
+      MS6_DB_PORT: "5432"
+      MS6_DB_NAME: unilearn_ms6
+      MS6_DB_USER: unilearn_ms6
+      MS6_DB_PASSWORD: unilearn_ms6
+      # Keycloak : iss = adresse vue par le navigateur ; cles publiques lues dans le reseau Docker
+      MS6_KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/unilearn
+      MS6_KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/unilearn/protocol/openid-connect/certs
+      # Eureka commun : MS6 s'inscrit (MS6-AI) et trouve MS1 / MS2 par leurs noms dans la plateforme
+      MS6_EUREKA_SERVER_URL: http://eureka:8761/eureka/
+      MS6_EUREKA_INSTANCE_HOST: ms6-ai
+      MS6_EUREKA_INSTANCE_PORT: "8086"
+      MS6_MS1_SERVICE_ID: MS1-COURS
+      MS6_MS1_COURSES_URL: http://ms1-cours:8081/api/courses
+      MS6_MS2_SERVICE_ID: MS2-QUIZ
+      MS6_MS2_QUIZZES_URL: http://ms2-quiz:8086/api/quizzes
+      # RabbitMQ commun (MS6 utilise ses propres exchanges unilearn.ms6.tasks*)
+      MS6_RABBITMQ_HOST: rabbitmq
+      MS6_RABBITMQ_PORT: "5672"
+      MS6_RABBITMQ_USER: guest
+      MS6_RABBITMQ_PASSWORD: guest
+    volumes: [ms6-ai-logs:/home/ms6/logs]
+    networks: [unilearn-net]
+    depends_on:
+      postgres-ms6: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      eureka: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8086/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
   # ---------------------------------------------------------------- MS3 Reclamations (Mohamed)
   ms3:
     build: ./reclamation-service
@@ -254,7 +309,7 @@ services:
       SPRING_RABBITMQ_HOST: rabbitmq
       UNILEARN_SECURITY_ENABLED: "true"
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/unilearn/protocol/openid-connect/certs
-      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms3"}}}'
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"serviceUrl":{"defaultZone":"http://eureka:8761/eureka/"}},"instance":{"preferIpAddress":false,"hostname":"ms3","ipAddress":"ms3"}}}'
       LOGGING_FILE_NAME: /app/logs/ms3.log
     volumes: [ms3-logs:/app/logs]
     networks: [unilearn-net]
@@ -383,5 +438,7 @@ volumes:
   ms2-quiz-logs:
   mongo-forum-data:
   ms4-forum-logs:
+  postgres-ms6-data:
+  ms6-ai-logs:
   prometheus-data:
   grafana-data:
