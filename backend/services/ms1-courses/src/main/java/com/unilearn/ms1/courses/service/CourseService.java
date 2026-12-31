@@ -14,6 +14,7 @@ import com.unilearn.ms1.courses.repository.SubjectRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -111,6 +112,21 @@ public class CourseService {
                 .stream()
                 .map(CourseService::toResponse)
                 .toList();
+    }
+
+    /** Visible to the enrolled student, the owner of the course and administrators. */
+    @Transactional(readOnly = true)
+    public EnrollmentWithCourse findEnrollment(Long id, String userId, boolean administrator) {
+        Enrollment enrollment = enrollmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Enrollment " + id + " was not found."));
+        Course course = enrollment.getCourse();
+        if (!administrator && !enrollment.getStudentId().equals(userId) && !course.getTeacherId().equals(userId)) {
+            throw new ForbiddenOperationException("This enrollment belongs to another student.");
+        }
+        return new EnrollmentWithCourse(enrollment.getId(), enrollment.getStudentId(), enrollment.getEnrolledAt(), toResponse(course));
+    }
+
+    public record EnrollmentWithCourse(Long id, String studentId, Instant enrolledAt, CourseResponse course) {
     }
 
     public void withdraw(Long courseId, String studentId) {

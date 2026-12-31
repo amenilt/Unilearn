@@ -2,9 +2,11 @@ package com.unilearn.ms1.courses.api;
 
 import com.unilearn.ms1.courses.api.dto.ChapterCreateRequest;
 import com.unilearn.ms1.courses.api.dto.ChapterResponse;
+import com.unilearn.ms1.courses.api.dto.CourseQuizzesResponse;
 import com.unilearn.ms1.courses.api.dto.LessonCreateRequest;
 import com.unilearn.ms1.courses.api.dto.LessonResponse;
 import com.unilearn.ms1.courses.service.CourseContentService;
+import com.unilearn.ms1.courses.service.CourseQuizService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -28,9 +30,11 @@ import java.util.List;
 public class CourseContentController {
 
     private final CourseContentService courseContentService;
+    private final CourseQuizService courseQuizService;
 
-    public CourseContentController(CourseContentService courseContentService) {
+    public CourseContentController(CourseContentService courseContentService, CourseQuizService courseQuizService) {
         this.courseContentService = courseContentService;
+        this.courseQuizService = courseQuizService;
     }
 
     @GetMapping("/api/courses/{courseId}/chapters")
@@ -40,6 +44,17 @@ public class CourseContentController {
             Authentication authentication
     ) {
         return courseContentService.findChapters(
+                courseId,
+                CurrentUser.id(authentication),
+                CurrentUser.hasRole(authentication, "TEACHER"),
+                CurrentUser.hasRole(authentication, "ADMIN")
+        );
+    }
+
+    @GetMapping("/api/courses/{courseId}/quizzes")
+    @Operation(summary = "List the quizzes of a visible course (read from ms2-quiz)")
+    public CourseQuizzesResponse findQuizzes(@PathVariable Long courseId, Authentication authentication) {
+        return courseQuizService.findQuizzes(
                 courseId,
                 CurrentUser.id(authentication),
                 CurrentUser.hasRole(authentication, "TEACHER"),

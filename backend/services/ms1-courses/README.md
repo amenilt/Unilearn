@@ -36,11 +36,25 @@ L'état de santé est transmis à Eureka : si MySQL s'arrête, MS1 passe `DOWN` 
 | POST | `/api/chapters/{id}/lessons` | TEACHER, ADMIN |
 | POST / DELETE | `/api/courses/{id}/enrollments` / `.../enrollments/me` | STUDENT |
 | GET | `/api/enrollments/me` | STUDENT |
+| GET | `/api/enrollments/{id}` | étudiant inscrit, enseignant du cours, ADMIN : inscription + cours + étudiant |
+| GET | `/api/courses/{id}/quizzes` | connecté : quiz du cours, lus dans MS2 |
 | GET | `/api/courses/{id}/enrollments` | TEACHER (propriétaire), ADMIN |
 | GET ; POST, PUT, DELETE | `/api/categories`, `/api/subjects` | connecté ; TEACHER, ADMIN |
 
 Un étudiant voit les cours publiés, un enseignant voit ses propres cours, un admin voit tout.
 Erreurs au format Problem Details : 400, 403, 404, 409. Sans jeton : 401.
+
+## Communication synchrone (OpenFeign)
+
+| Client | Service (nom Eureka) | Appel | Utilisé pour |
+| --- | --- | --- | --- |
+| `StudentClient` | `ms-etudiants` | `GET /api/students/{id}` | vérifier l'étudiant avant l'inscription, détail d'une inscription |
+| `QuizClient` | `ms2-quiz` | `GET /api/quizzes?courseId=` | quiz d'un cours |
+
+- Aucune URL en dur : Eureka donne l'adresse. Le jeton de l'utilisateur est transmis à chaque appel.
+- Étudiant inconnu : 404. Service arrêté : 503. Réponse illisible : 502.
+- Quiz : service facultatif. Si MS2 est arrêté, un circuit breaker renvoie une liste vide avec `quizServiceAvailable: false`.
+- `MS1_VERIFY_STUDENTS=false` désactive la vérification (déjà le cas avec le profil `local`).
 
 ## Contrat prévu avec les autres services
 
@@ -54,4 +68,4 @@ Erreurs au format Problem Details : 400, 403, 404, 409. Sans jeton : 401.
 
 `SERVER_PORT`, `MS1_DB_HOST`, `MS1_DB_PORT`, `MS1_DB_NAME`, `MS1_DB_USER`, `MS1_DB_PASSWORD`,
 `EUREKA_SERVER_URL`,
-`MS1_DEMO_DATA` (`true` : crée les cours 1, 2 et 3 si la base est vide).
+`MS1_VERIFY_STUDENTS`, `MS1_DEMO_DATA` (`true` : crée les cours 1, 2 et 3 si la base est vide).

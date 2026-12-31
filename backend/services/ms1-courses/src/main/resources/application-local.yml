@@ -7,3 +7,4 @@ eureka:
 
 unilearn:
   demo-data: true
+  verify-students: false   # ms-etudiants is not running

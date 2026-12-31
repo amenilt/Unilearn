@@ -19,6 +19,21 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 3000
+            logger-level: basic   # shows each call: ---> GET http://ms-etudiants/...
+    circuitbreaker:
+      resilience4j:
+        disable-thread-pool: true    # keep the thread of the request, which holds the token of the user
+        disable-time-limiter: true   # Feign has its own timeouts
+      bulkhead:
+        resilience4j:
+          enabled: false             # it would also use another thread
   security:
     oauth2:
       resourceserver:
@@ -64,5 +79,19 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
+logging:
+  level:
+    com.unilearn.ms1.courses.client: DEBUG
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      ms2-quiz:
+        sliding-window-size: 4
+        minimum-number-of-calls: 2
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+
 unilearn:
+  verify-students: ${MS1_VERIFY_STUDENTS:true}   # ask ms-etudiants that the student exists before enrolling
   demo-data: ${MS1_DEMO_DATA:false}

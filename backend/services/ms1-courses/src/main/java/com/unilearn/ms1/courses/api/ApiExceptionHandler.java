@@ -3,6 +3,10 @@ package com.unilearn.ms1.courses.api;
 import com.unilearn.ms1.courses.service.ConflictException;
 import com.unilearn.ms1.courses.service.ForbiddenOperationException;
 import com.unilearn.ms1.courses.service.ResourceNotFoundException;
+import feign.FeignException;
+import feign.codec.DecodeException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -17,6 +21,8 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
     ProblemDetail handleNotFound(ResourceNotFoundException exception) {
@@ -53,6 +59,21 @@ public class ApiExceptionHandler {
         ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Validation failed", "Request data is invalid.");
         problem.setProperty("errors", errors);
         return problem;
+    }
+
+    /** Remote service stopped, absent from Eureka, too slow or in error (RetryableException is a FeignException). */
+    @ExceptionHandler(FeignException.class)
+    ProblemDetail handleRemoteFailure(FeignException exception) {
+        log.warn("Feign call failed: {}", exception.getMessage());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Remote service unavailable",
+                "A required microservice does not answer. Try again later.");
+    }
+
+    @ExceptionHandler(DecodeException.class)
+    ProblemDetail handleUnreadableRemoteAnswer(DecodeException exception) {
+        log.warn("Feign answer cannot be read: {}", exception.getMessage());
+        return problem(HttpStatus.BAD_GATEWAY, "Invalid remote answer",
+                "A microservice sent an answer that MS1 cannot read.");
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

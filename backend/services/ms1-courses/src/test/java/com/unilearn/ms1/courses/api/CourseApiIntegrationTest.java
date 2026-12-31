@@ -1,5 +1,6 @@
 package com.unilearn.ms1.courses.api;
 
+import com.unilearn.ms1.courses.client.StudentClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.unilearn.ms1.courses.repository.CourseRepository;
@@ -16,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -33,6 +35,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class CourseApiIntegrationTest {
+
+    // every student exists: the call to ms-etudiants is tested in RemoteCallsIntegrationTest
+    @MockitoBean
+    private StudentClient studentClient;
 
     @Autowired
     private MockMvc mockMvc;
