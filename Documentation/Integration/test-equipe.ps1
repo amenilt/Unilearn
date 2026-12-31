@@ -27,7 +27,7 @@ function Section($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 
 Section '1. Infrastructure (critere 6 et 9)'
 $apps = ([xml](Invoke-WebRequest http://localhost:8761/eureka/apps -UseBasicParsing).Content).applications.application | ForEach-Object { $_.name }
-foreach ($n in 'API-GATEWAY','MS1-COURS','MS2-QUIZ','MS3-RECLAMATIONS','MS4-FORUM','MS5-DUELS','MS-ETUDIANTS') { Check "Eureka : $n UP" ($apps -contains $n) }
+foreach ($n in 'API-GATEWAY','MS1-COURS','MS2-QUIZ','MS3-RECLAMATIONS','MS4-FORUM','MS5-DUELS','MS6-AI','MS-ETUDIANTS') { Check "Eureka : $n UP" ($apps -contains $n) }
 $down = (docker ps -a --filter 'name=unilearn' --format '{{.Names}} {{.Status}}' | Where-Object { $_ -notmatch 'atelier3' -and $_ -notmatch 'Up' })
 Check "docker compose : tous les conteneurs Up" (-not $down) ($down -join '; ')
 
@@ -105,6 +105,23 @@ $RS = $rs.b | ConvertFrom-Json
 Check "vainqueur = etu-001 (4/4 contre 2/4)" ($RS.winnerId -eq 'etu-001') ($rs.b)
 Status 'profil joueur (points MS5 + fair-play MS3)' (Call GET '/api/players/etu-001/profile' $etu $null) @(200)
 
+Section '7b. MS6 AI (Med Aziz, Python FastAPI) : Eureka, Keycloak, RabbitMQ, MS6 -> MS1'
+Status 'sante MS6 via la Gateway' (Call GET '/api/ai/health' $null $null) @(200)
+$rd = Call GET '/api/ai/health/ready' $null $null; Status "MS6 pret (PostgreSQL + RabbitMQ)" $rd @(200)
+Status 'MS6 sans jeton' (Call GET '/api/ai/v1/profile/me' $null $null) @(401)
+Status 'MS6 : enseignant sur une fonction etudiant' (Call PUT '/api/ai/v1/profile/me' $ens @{ interests=@('java'); goals=@(); preferences=@() }) @(403)
+Status 'MS6 : profil etudiant (PostgreSQL)' (Call PUT '/api/ai/v1/profile/me' $etu @{ interests=@('microservices','Docker'); goals=@('architecture'); preferences=@() }) @(200)
+$aiRes = @(@{ course_id=1; course_title='Architecture web distribuee'; assessment_id="q-$stamp-1"; score_percent=55; completed_at=(Get-Date).AddDays(-3).ToUniversalTime().ToString('o') },
+           @{ course_id=2; course_title='Cours 2'; assessment_id="q-$stamp-2"; score_percent=80; completed_at=(Get-Date).ToUniversalTime().ToString('o') })
+Status 'MS6 : analyse de performance' (Call POST '/api/ai/v1/analysis/results' $etu @{ results=$aiRes }) @(200)
+$tk = Call POST '/api/ai/v1/analysis/tasks/performance' $etu @{ results=$aiRes }
+Status 'MS6 : tache asynchrone (verifie les inscriptions dans MS1 via Eureka, puis RabbitMQ)' $tk @(202)
+if ($tk.s -eq 202) {
+  $tid = ($tk.b | ConvertFrom-Json).task_id; $st = ''
+  for ($i = 0; $i -lt 10; $i++) { Start-Sleep 1; $st = ((Call GET "/api/ai/v1/analysis/tasks/$tid" $etu $null).b | ConvertFrom-Json).status; if ($st -in 'succeeded','failed') { break } }
+  Check "MS6 : tache traitee par le consommateur RabbitMQ ($st)" ($st -eq 'succeeded') ''
+}
+
 Section '8. Front, monitoring, resilience (critere 11 + valeur ajoutee)'
 $f = Invoke-WebRequest 'http://localhost:4300/' -UseBasicParsing; Check "front Angular (4300) -> $($f.StatusCode)" ($f.StatusCode -eq 200) ''
 foreach ($u in '/api/courses','/api/quizzes','/api/forum/questions','/api/claims?studentId=etu-001','/api/leaderboard') {
@@ -113,10 +130,10 @@ foreach ($u in '/api/courses','/api/quizzes','/api/forum/questions','/api/claims
 }
 $ui = Invoke-WebRequest 'http://localhost:8090/swagger-ui.html' -UseBasicParsing -MaximumRedirection 5
 Check "Swagger unifie de la Gateway -> $($ui.StatusCode)" ($ui.StatusCode -eq 200) ''
-foreach ($doc in 'reclamations','quiz','forum','duels') {
-  try { $j = Invoke-RestMethod "http://localhost:8090/$doc/v3/api-docs" } catch { $j = $null }
+foreach ($doc in 'reclamations/v3/api-docs','quiz/v3/api-docs','forum/v3/api-docs','duels/v3/api-docs','api/ai/v1/openapi.json') {
+  try { $j = Invoke-RestMethod "http://localhost:8090/$doc" } catch { $j = $null }
   $bearer = $j -and (($j.components.securitySchemes | ConvertTo-Json -Depth 5) -match 'bearer')
-  Check "Swagger via la Gateway /$doc/v3/api-docs : $(@($j.paths.PSObject.Properties).Count) chemins, bearer" ($j -and $bearer) ''
+  Check "Swagger via la Gateway /$doc : $(@($j.paths.PSObject.Properties).Count) chemins, bearer" ($j -and $bearer) ''
 }
 $targets = (Invoke-RestMethod 'http://localhost:9090/api/v1/targets').data.activeTargets
 $bad = $targets | Where-Object { $_.health -ne 'up' } | ForEach-Object { $_.labels.job }

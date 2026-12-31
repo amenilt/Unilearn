@@ -4,7 +4,7 @@ import { DatePipe, JsonPipe } from '@angular/common';
 import { AuthService } from './auth.service';
 import { ApiService } from './api.service';
 
-type Tab = 'claims' | 'new' | 'manage' | 'duels' | 'cours' | 'quiz' | 'forum';
+type Tab = 'claims' | 'new' | 'manage' | 'duels' | 'cours' | 'quiz' | 'forum' | 'ia';
 
 @Component({
   selector: 'app-root',
@@ -42,6 +42,7 @@ type Tab = 'claims' | 'new' | 'manage' | 'duels' | 'cours' | 'quiz' | 'forum';
     <button [class.on]="tab() === 'cours'" (click)="open('cours')">Cours (MS1)</button>
     <button [class.on]="tab() === 'quiz'" (click)="open('quiz')">Quiz (MS2)</button>
     <button [class.on]="tab() === 'forum'" (click)="open('forum')">Forum (MS4)</button>
+    <button [class.on]="tab() === 'ia'" (click)="open('ia')">IA (MS6)</button>
   </nav>
   @if (error()) { <p class="error">{{ error() }}</p> }
   @if (info()) { <p class="ok">{{ info() }}</p> }
@@ -262,6 +263,56 @@ type Tab = 'claims' | 'new' | 'manage' | 'duels' | 'cours' | 'quiz' | 'forum';
     </section>
   }
 
+  <!-- ===== MS6 AI (Med Aziz, Python FastAPI) via la Gateway : /api/ai/v1/... ===== -->
+  @if (tab() === 'ia') {
+    <section class="card">
+      <h2>Assistant IA <small>MS6 (Python) via la Gateway : /api/ai/v1</small></h2>
+      @if (!auth.hasRole('STUDENT')) {
+        <p class="muted">MS6 est reserve aux etudiants (role STUDENT) : connecte-toi avec etu-001, etu-002 ou etu-003.</p>
+      } @else {
+        <h3>Mon profil d'apprentissage <small>stocke dans PostgreSQL (MS6)</small></h3>
+        <form (ngSubmit)="saveAiProfile()">
+          <label>Centres d'interet (separes par des virgules) <input name="aiInterests" [(ngModel)]="aiForm.interests"></label>
+          <label>Objectifs <input name="aiGoals" [(ngModel)]="aiForm.goals"></label>
+          <label>Preferences <input name="aiPrefs" [(ngModel)]="aiForm.preferences"></label>
+          <button type="submit" [disabled]="busy()">Enregistrer mon profil</button>
+        </form>
+
+        <h3>Analyse de mes resultats <small>notes officielles de MS2 Quiz, analysees par MS6</small></h3>
+        <div class="actions">
+          <button class="small" (click)="analyzeMyQuizzes()" [disabled]="busy()">Analyser maintenant (synchrone)</button>
+          <button class="small ghost" (click)="analyzeAsync()" [disabled]="busy()">Analyse asynchrone (RabbitMQ)</button>
+          <button class="small ghost" (click)="loadAiRecommendations()" [disabled]="busy()">Cours recommandes</button>
+        </div>
+        @if (aiAnalysis()) {
+          <article class="claim">
+            <div><b>{{ aiAnalysis().assessment_count }} evaluation(s)</b> · moyenne <b>{{ aiAnalysis().average_score }} %</b>
+              · derniere {{ aiAnalysis().latest_score }} %
+              @if (aiAnalysis().score_change !== null) { · evolution {{ aiAnalysis().score_change > 0 ? '+' : '' }}{{ aiAnalysis().score_change }} pts }</div>
+            @for (c of aiAnalysis().courses; track c.course_id) {
+              <div class="muted">{{ c.course_title }} : {{ c.assessment_count }} quiz, moyenne {{ c.average_score }} %</div>
+            }
+          </article>
+        }
+        @if (aiRisk()) {
+          <article class="claim">
+            <div><b>Risque d'echec : {{ aiRisk().risk_level }}</b> ({{ aiRisk().risk_score }}/100)</div>
+            @for (s of aiRisk().signals; track s.code) { <div class="muted">- {{ s.description }}</div> }
+          </article>
+        }
+        @if (aiTask()) {
+          <p class="muted">Tache asynchrone {{ aiTask().task_id }} : <b>{{ aiTask().status }}</b>
+            @if (aiTask().result?.average_score !== undefined) { · moyenne {{ aiTask().result.average_score }} % }</p>
+        }
+        @if (aiRecoMessage()) { <p class="muted">{{ aiRecoMessage() }}</p> }
+        @for (r of aiRecommendations(); track r.course_id) {
+          <article class="claim"><div><b>{{ r.title }}</b> · pertinence {{ (r.score * 100).toFixed(0) }} %</div>
+            <div class="muted">{{ r.matched_terms?.join(', ') }}</div></article>
+        }
+      }
+    </section>
+  }
+
   @if (tab() === 'cours') {
     <section class="card">
       <h2>{{ teamTitle() }} <small>via la Gateway : {{ teamUrl() }}</small></h2>
@@ -317,6 +368,13 @@ export class AppComponent {
   disputing = signal<number | null>(null);
   disputeReason = '';
   newQuiz = this.emptyQuiz();
+  // MS6 AI
+  aiForm = { interests: '', goals: '', preferences: '' };
+  aiAnalysis = signal<any>(null);
+  aiRisk = signal<any>(null);
+  aiTask = signal<any>(null);
+  aiRecommendations = signal<any[]>([]);
+  aiRecoMessage = signal('');
   teamItems = signal<any[]>([]);
   teamDown = signal(false);
   teamTitle = signal('');
@@ -362,6 +420,7 @@ export class AppComponent {
     }
     if (tab === 'forum') this.loadForum();
     if (tab === 'quiz') this.loadQuiz();
+    if (tab === 'ia') this.loadAi();
     const page = this.teamPages[tab];
     if (page) {
       this.teamTitle.set(page.title);
@@ -563,6 +622,84 @@ export class AppComponent {
         this.info.set(`Contestation envoyee : reclamation #${d.claimId} creee dans MS3`);
       },
       error: (e) => { this.busy.set(false); this.fail(e); },
+    });
+  }
+
+  // ---------------- MS6 AI ----------------
+  private splitList(v: string) { return v.split(',').map((s) => s.trim()).filter((s) => s.length > 0); }
+
+  loadAi() {
+    this.aiAnalysis.set(null); this.aiRisk.set(null); this.aiTask.set(null);
+    this.aiRecommendations.set([]); this.aiRecoMessage.set('');
+    if (!this.auth.hasRole('STUDENT')) return;
+    this.api.aiProfile().subscribe({
+      next: (p) => (this.aiForm = { interests: (p.interests ?? []).join(', '), goals: (p.goals ?? []).join(', '),
+        preferences: (p.preferences ?? []).join(', ') }),
+      error: (e) => { if (e?.status === 404) this.info.set('Aucun profil IA : remplis-le puis enregistre.'); else this.fail(e); },
+    });
+  }
+
+  saveAiProfile() {
+    this.busy.set(true);
+    const body = { interests: this.splitList(this.aiForm.interests), goals: this.splitList(this.aiForm.goals),
+      preferences: this.splitList(this.aiForm.preferences) };
+    this.api.saveAiProfile(body).subscribe({
+      next: () => { this.busy.set(false); this.info.set('Profil IA enregistre dans MS6'); },
+      error: (e) => { this.busy.set(false); this.fail(e); },
+    });
+  }
+
+  /** Notes officielles de MS2 (via la Gateway) converties au format attendu par MS6. */
+  private myQuizEntries(done: (entries: any[]) => void) {
+    this.api.myQuizResults(this.auth.username()).subscribe({
+      next: (rows) => {
+        const entries = (rows ?? []).filter((r: any) => r.maxScore > 0).map((r: any) => ({
+          course_id: r.courseId, course_title: r.quizTitle || ('Cours ' + r.courseId),
+          assessment_id: 'quiz-' + r.quizId + '-' + r.attemptId,
+          score_percent: Math.round((100 * r.score / r.maxScore) * 100) / 100, completed_at: r.date,
+        }));
+        if (!entries.length) { this.error.set("Passe d'abord au moins un quiz dans l'onglet Quiz (MS2)."); return; }
+        done(entries);
+      },
+      error: (e) => this.fail(e),
+    });
+  }
+
+  analyzeMyQuizzes() {
+    this.myQuizEntries((results) => {
+      this.api.aiAnalyze({ results }).subscribe({ next: (a) => this.aiAnalysis.set(a), error: (e) => this.fail(e) });
+      if (results.length >= 2) {
+        this.api.aiRisk({ results, completion_ratio: 1, missed_assessments: 0 })
+          .subscribe({ next: (r) => this.aiRisk.set(r), error: (e) => this.fail(e) });
+      }
+    });
+  }
+
+  analyzeAsync() {
+    this.myQuizEntries((results) => {
+      this.api.aiTask({ results }).subscribe({
+        next: (t) => { this.aiTask.set(t); this.pollAiTask(t.task_id, 0); },
+        error: (e) => this.fail(e),
+      });
+    });
+  }
+
+  private pollAiTask(id: string, attempt: number) {
+    setTimeout(() => this.api.aiTaskStatus(id).subscribe({
+      next: (t) => { this.aiTask.set(t); if (t.status !== 'succeeded' && t.status !== 'failed' && attempt < 15) this.pollAiTask(id, attempt + 1); },
+      error: (e) => this.fail(e),
+    }), 1000);
+  }
+
+  loadAiRecommendations() {
+    this.aiRecommendations.set([]); this.aiRecoMessage.set('');
+    this.api.aiRecommendations().subscribe({
+      next: (r) => { this.aiRecommendations.set(r.items ?? []); if (!(r.items ?? []).length) this.aiRecoMessage.set('Aucune recommandation pour ton profil.'); },
+      error: (e) => {
+        if (e?.status === 404) this.aiRecoMessage.set("Cree d'abord ton profil IA.");
+        else if (e?.status === 502) this.aiRecoMessage.set('Recommandations indisponibles : MS6 attend les statistiques de quiz (/api/quizzes/insights/me) que MS2 ne fournit pas encore.');
+        else this.fail(e);
+      },
     });
   }
 

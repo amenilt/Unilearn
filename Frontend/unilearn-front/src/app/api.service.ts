@@ -57,6 +57,15 @@ export class ApiService {
   }
   myDisputes(studentId: string) { return this.http.get<any[]>('/api/disputes', { params: { studentId } }); }
 
+  // MS6 AI (Med Aziz) via la Gateway : /api/ai/v1/... -> lb://ms6-ai (/api/v1/...)
+  aiProfile() { return this.http.get<any>('/api/ai/v1/profile/me'); }
+  saveAiProfile(body: any) { return this.http.put<any>('/api/ai/v1/profile/me', body); }
+  aiAnalyze(body: any) { return this.http.post<any>('/api/ai/v1/analysis/results', body); }
+  aiRisk(body: any) { return this.http.post<any>('/api/ai/v1/analysis/failure-risk', body); }
+  aiTask(body: any) { return this.http.post<any>('/api/ai/v1/analysis/tasks/performance', body); }
+  aiTaskStatus(taskId: string) { return this.http.get<any>(`/api/ai/v1/analysis/tasks/${taskId}`); }
+  aiRecommendations() { return this.http.get<any>('/api/ai/v1/recommendations/courses'); }
+
   // Equipe : MS1 /api/courses, MS2 /api/quizzes, MS4 /api/forum/questions (toujours via la Gateway).
   // Chaque coequipier peut ajouter ici ses propres methodes (creer un quiz, repondre au forum...).
   list(url: string) { return this.http.get<any>(url); }
