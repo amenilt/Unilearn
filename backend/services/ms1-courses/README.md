@@ -56,6 +56,19 @@ Erreurs au format Problem Details : 400, 403, 404, 409. Sans jeton : 401.
 - Quiz : service facultatif. Si MS2 est arrêté, un circuit breaker renvoie une liste vide avec `quizServiceAvailable: false`.
 - `MS1_VERIFY_STUDENTS=false` désactive la vérification (déjà le cas avec le profil `local`).
 
+## Communication asynchrone (RabbitMQ)
+
+MS1 publie en JSON (`courseId`, `title`, `teacherId`, `occurredAt`) sur l'exchange topic `unilearn.events` :
+
+| Clé | Quand | Consommateur |
+| --- | --- | --- |
+| `course.published` | un cours devient `PUBLISHED` | service étudiants (notification) |
+| `course.archived` | un cours devient `ARCHIVED` | MS2 : ferme les quiz du cours |
+
+- Le message part après l'enregistrement en base, seulement si le statut a changé.
+- Si RabbitMQ est arrêté, le cours est quand même modifié et le message perdu est signalé dans les logs.
+- Connexion : `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`.
+
 ## Contrat prévu avec les autres services
 
 - MS3 lit `id`, `title`, `teacherId` et `available` dans `GET /api/courses/{id}`.

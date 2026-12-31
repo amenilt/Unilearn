@@ -34,6 +34,12 @@ spring:
       bulkhead:
         resilience4j:
           enabled: false             # it would also use another thread
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    connection-timeout: 2s
   security:
     oauth2:
       resourceserver:
@@ -51,6 +57,9 @@ eureka:
     instance-id: ${spring.application.name}:${server.port}
 
 management:
+  health:
+    rabbit:
+      enabled: false   # MS1 still works without RabbitMQ: it must not become DOWN in Eureka
   endpoints:
     web:
       exposure:

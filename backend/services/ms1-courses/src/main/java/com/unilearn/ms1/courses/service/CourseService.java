@@ -8,9 +8,12 @@ import com.unilearn.ms1.courses.domain.Course;
 import com.unilearn.ms1.courses.domain.CourseStatus;
 import com.unilearn.ms1.courses.domain.Enrollment;
 import com.unilearn.ms1.courses.domain.Subject;
+import com.unilearn.ms1.courses.messaging.CourseEvent;
+import com.unilearn.ms1.courses.messaging.CourseStatusChanged;
 import com.unilearn.ms1.courses.repository.CourseRepository;
 import com.unilearn.ms1.courses.repository.EnrollmentRepository;
 import com.unilearn.ms1.courses.repository.SubjectRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,15 +27,18 @@ public class CourseService {
     private final CourseRepository courseRepository;
     private final SubjectRepository subjectRepository;
     private final EnrollmentRepository enrollmentRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public CourseService(
             CourseRepository courseRepository,
             SubjectRepository subjectRepository,
-            EnrollmentRepository enrollmentRepository
+            EnrollmentRepository enrollmentRepository,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.courseRepository = courseRepository;
         this.subjectRepository = subjectRepository;
         this.enrollmentRepository = enrollmentRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -76,8 +82,16 @@ public class CourseService {
         course.setSubject(getSubject(request.subjectId()));
         course.setTitle(request.title().trim());
         course.setDescription(request.description());
+        boolean statusChanged = course.getStatus() != request.status();
         course.setStatus(request.status());
-        return toResponse(courseRepository.save(course));
+        Course saved = courseRepository.save(course);
+        if (statusChanged) {
+            eventPublisher.publishEvent(new CourseStatusChanged(
+                    saved.getStatus(),
+                    new CourseEvent(saved.getId(), saved.getTitle(), saved.getTeacherId(), Instant.now())
+            ));
+        }
+        return toResponse(saved);
     }
 
     public void delete(Long id, String userId, boolean administrator) {
