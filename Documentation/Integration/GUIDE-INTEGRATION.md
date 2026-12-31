@@ -8,7 +8,7 @@
 
 ```powershell
 cd Backend
-docker compose up -d --build      # toute l'application : 19 conteneurs (MS1 a MS5, bases, Eureka, Gateway, Keycloak, RabbitMQ, front, monitoring)
+docker compose up -d --build      # toute l'application : 21 conteneurs (MS1 a MS6, bases, Eureka, Gateway, Keycloak, RabbitMQ, front, monitoring)
 docker compose down               # arreter (les donnees restent dans les volumes)
 ```
 (Avant `--build`, construire les jars : `mvn clean package -DskipTests` dans chaque service Java ;
@@ -18,7 +18,7 @@ MS2 Quiz est en Java 25.) Test de bout en bout : `powershell -File Documentation
 | --- | --- | --- |
 | Front | http://localhost:4300 | `etu-001`, `etu-002`, `etu-003` / `password` (STUDENT), `ens-010` / `password` (TEACHER), `admin` / `admin` |
 | Eureka | http://localhost:8761 | — |
-| Gateway + Swagger | http://localhost:8090/swagger-ui.html (MS2, MS3, MS4, MS5) | bouton **Authorize** (jeton) |
+| Gateway + Swagger | http://localhost:8090/swagger-ui.html (MS2, MS3, MS4, MS5, MS6) | bouton **Authorize** (jeton) |
 | Keycloak | http://localhost:8180 | `admin` / `admin` (realm `unilearn`) |
 | RabbitMQ | http://localhost:15672 | `guest` / `guest` |
 | Grafana / Prometheus | http://localhost:3000 / :9090 | `admin` / `admin` |
@@ -35,13 +35,13 @@ la route répond **503** : c'est normal tant qu'il n'est pas branché.
 
 ## 3. Fiche de chaque microservice
 
-| | MS1 Cours (Ayoub) | MS2 Quiz (Ameni) | MS3 Réclamations (Mohamed) | MS4 Forum (Akrem) | MS5 Duels (partagé) |
-| --- | --- | --- | --- | --- | --- |
-| Dossier dans `Backend/` | `ms1-cours-test` (à remplacer par le vrai MS1) | `quiz-service` | `reclamation-service` | `services/ms4-forum` | `duels-service` |
-| `spring.application.name` | **`ms1-cours`** | **`ms2-quiz`** | `ms3-reclamations` | **`ms4-forum`** | `ms5-duels` |
-| Port | 8081 | 8086 (dans Docker) | 8083 | 8084 | 8085 |
-| Base (conteneur) | `postgres-cours` | `postgres-quiz` | `mysql-reclamations` | `mongo-forum` | `mongo-duels` |
-| URL via la Gateway | `/api/courses/**` | `/api/quizzes/**`, `/api/attempts/**`, `/api/disputes/**` | `/api/claims/**` | `/api/forum/questions/**`, `/api/forum/answers/**` | `/api/duels/**`, `/api/badges/**`, `/api/leaderboard/**`, `/api/notifications/**`, `/api/players/**` |
+| | MS1 Cours (Ayoub) | MS2 Quiz (Ameni) | MS3 Réclamations (Mohamed) | MS4 Forum (Akrem) | MS5 Duels (partagé) | MS6 AI (Med Aziz) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dossier dans `Backend/` | `ms1-cours-test` (à remplacer par le vrai MS1) | `quiz-service` | `reclamation-service` | `services/ms4-forum` | `duels-service` | `../ai/ms6-unilearn-ai` (Python FastAPI) |
+| `spring.application.name` | **`ms1-cours`** | **`ms2-quiz`** | `ms3-reclamations` | **`ms4-forum`** | `ms5-duels` | **`MS6-AI`** (py-eureka-client) |
+| Port | 8081 | 8086 (dans Docker) | 8083 | 8084 | 8085 | 8086 (8087 sur la machine) |
+| Base (conteneur) | `postgres-cours` | `postgres-quiz` | `mysql-reclamations` | `mongo-forum` | `mongo-duels` | `postgres-ms6` |
+| URL via la Gateway | `/api/courses/**` | `/api/quizzes/**`, `/api/attempts/**`, `/api/disputes/**` | `/api/claims/**` | `/api/forum/questions/**`, `/api/forum/answers/**` | `/api/duels/**`, `/api/badges/**`, `/api/leaderboard/**`, `/api/notifications/**`, `/api/players/**` | `/api/ai/v1/**` (vers `/api/v1/**`), `/api/ai/health` |
 
 ⚠️ **Ne changez pas votre nom Eureka** : la Gateway et MS3 (OpenFeign) l'utilisent déjà.
 
@@ -102,6 +102,8 @@ Appels déjà en place vers vos services :
 | MS2 | MS1 `/api/courses/{id}`, `/api/enrollments/me` | cours PUBLISHED ? quiz de mes cours |
 | MS2 | MS3 `POST /api/claims` | contestation de note → réclamation (règle MS3 : une réclamation COURSE par étudiant et par cours) |
 | MS2 | MS4 `/api/questions?course=` | rapport du quiz |
+| MS6 | MS1 `/api/courses?status=PUBLISHED`, `/api/enrollments/me` (avec le jeton) | recommandations ; vérification des inscriptions avant une analyse asynchrone |
+| MS6 | MS2 `/api/quizzes/insights/me` | statistiques de quiz pour les recommandations : **pas encore fourni par MS2** (voir ci-dessous) |
 
 **Asynchrone (RabbitMQ)** : exchange `unilearn.events` (type *topic*), hôte `rabbitmq:5672`.
 
@@ -120,6 +122,17 @@ dans la méthode qui accepte une réponse.
 
 Pour publier un nouvel événement (par exemple `quiz.submitted`), utilisez le même exchange, avec une
 routing key `<service>.<evenement>`, et prévenez l'équipe.
+
+**RabbitMQ de MS6** : exchanges propres `unilearn.ms6.tasks` (+ `.retry` et `.dlx`), file
+`unilearn.ms6.analysis.tasks`, clé `analysis.task` : analyses asynchrones avec nouvel essai et file
+des messages en échec (DLQ). Même serveur RabbitMQ que le reste de l'équipe, sans conflit.
+
+### Contrat à ajouter : MS2 → MS6 (statistiques de quiz)
+Les recommandations de MS6 appellent `GET /api/quizzes/insights/me?courseId=` sur MS2, avec le jeton de l'étudiant.
+Réponse attendue : une liste, un objet par cours, pour l'utilisateur du jeton (`preferred_username`) :
+`{ "courseId", "attemptCount", "averageScorePercent", "latestScorePercent", "bestScorePercent", "weakTopics": [], "lastAttemptAt" }`.
+Tant que MS2 ne le fournit pas, les recommandations de MS6 répondent 502 ; le reste de MS6 fonctionne.
+L'assistant pédagogique de MS6 lit aussi le contenu des cours dans le vrai MS1 (étape d'Ayoub).
 
 ## 7. Microservice partagé : MS5 Duels (Node.js)
 
