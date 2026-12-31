@@ -85,14 +85,21 @@ public class DisputeService {
         }
 
         // Appel MS3 : la contestation devient une reclamation suivie par l'equipe pedagogique
-        ClaimDto claim = reclamationClient.create(new ClaimCreateRequest(
-                attempt.getStudentId(),
-                quiz.getCourseId(),
-                "Contestation de note - quiz \"" + quiz.getTitle() + "\"",
-                "Tentative n°" + attempt.getId() + " du " + attempt.getDate().toLocalDate()
-                        + " : score " + attempt.getScore() + "/" + maxScore
-                        + " au quiz \"" + quiz.getTitle() + "\" du cours \"" + course.title() + "\". Motif : "
-                        + request.reason().trim()));
+        ClaimDto claim;
+        try {
+            claim = reclamationClient.create(new ClaimCreateRequest(
+                    attempt.getStudentId(),
+                    quiz.getCourseId(),
+                    "Contestation de note - quiz \"" + quiz.getTitle() + "\"",
+                    "Tentative n°" + attempt.getId() + " du " + attempt.getDate().toLocalDate()
+                            + " : score " + attempt.getScore() + "/" + maxScore
+                            + " au quiz \"" + quiz.getTitle() + "\" du cours \"" + course.title() + "\". Motif : "
+                            + request.reason().trim()));
+        } catch (FeignException.Conflict exception) {
+            // Regle 4 de MS3 : l'etudiant a deja une reclamation COURSE sur ce cours -> 409 (pas une panne)
+            throw new ConflictException("Une reclamation existe deja pour le cours " + quiz.getCourseId()
+                    + " dans MS3 : la contestation n'a pas ete creee");
+        }
 
         ScoreDispute dispute = new ScoreDispute();
         dispute.setAttemptId(attempt.getId());
